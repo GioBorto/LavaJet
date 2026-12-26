@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LavaJet • Painel do Lavador</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
+    .container { max-width: 600px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #334155; }
+    .header h1 { margin: 0; font-size: 20px; color: #38bdf8; }
+    .btn-refresh { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
+    .btn-refresh:hover { background: #334155; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .stat { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; border: 1px solid #334155; }
+    .stat strong { display: block; font-size: 20px; color: #38bdf8; }
+    .stat span { font-size: 11px; color: #94a3b8; }
+    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .order-id { font-weight: 700; font-size: 14px; color: #fff; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .b-en_route { background: #0284c7; color: #fff; }
+    .b-washing { background: #d97706; color: #fff; }
+    .b-inspection { background: #7c3aed; color: #fff; }
+    .b-done { background: #16a34a; color: #fff; }
+    .info { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin-bottom: 10px; }
+    .info strong { color: #f8fafc; }
+    .price { font-size: 15px; font-weight: 700; color: #38bdf8; margin-top: 4px; }
+    .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+    .act-btn { padding: 8px 4px; font-size: 11px; font-weight: 600; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer; }
+    .act-btn.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+    .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>LavaJet • Painel do Lavador</h1>
+        <div style="font-size:12px; color:#94a3b8;" id="lastUpdate">Carregando...</div>
+      </div>
+      <button class="btn-refresh" onclick="loadBookings()">↻ Atualizar</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><strong id="stTotal">0</strong><span>Pedidos</span></div>
+      <div class="stat"><strong id="stActive">0</strong><span>Em aberto</span></div>
+      <div class="stat"><strong id="stRevenue">R$ 0</strong><span>Total</span></div>
+    </div>
+
+    <div id="list"></div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://ovoqkfmxaaaccowcsdqq.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_NDxYuF3yJBbQuMIOEV1E8w_sjVxsBSt';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const STATUS_LABEL = {
+      en_route: 'A caminho',
+      washing: 'Lavando',
+      inspection: 'Inspeção',
+      done: 'Concluído'
+    };
+
+    async function loadBookings() {
+      const { data, error } = await db
+        .from('bookings')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${error.message}</div>`;
+        return;
+      }
+
+      document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+      document.getElementById('stTotal').textContent = data.length;
+      document.getElementById('stActive').textContent = data.filter(b => b.status !== 'done').length;
+      const rev = data.reduce((sum, b) => sum + Number(b.total_price || 0), 0);
+      document.getElementById('stRevenue').textContent = 'R$ ' + rev;
+
+      if (!data.length) {
+        document.getElementById('list').innerHTML = `<div class="empty">Nenhum pedido recebido ainda.</div>`;
+        return;
+      }
+
+      document.getElementById('list').innerHTML = data.map(b => {
+        const dt = new Date(b.created_at).toLocaleString('pt-BR');
+        const st = b.status || 'en_route';
+        return `
+          <div class="card">
+            <div class="card-top">
+              <span class="order-id">#${b.id.slice(0, 6).toUpperCase()} • ${b.customer_name}</span>
+              <span class="badge b-${st}">${STATUS_LABEL[st] || st}</span>
+            </div>
+            <div class="info">
+              <div><strong>Veículo:</strong> ${b.vehicle}</div>
+              <div><strong>Endereço:</strong> ${b.address}</div>
+              <div><strong>Pacote:</strong> ${b.service_name}${b.extras ? ' + ' + b.extras : ''}</div>
+              <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Recebido em ${dt}</div>
+              <div class="price">R$ ${Number(b.total_price).toFixed(2)}</div>
+            </div>
+            <div class="actions">
+              <button class="act-btn ${st === 'en_route' ? 'active' : ''}" onclick="setStatus('${b.id}', 'en_route')">A caminho</button>
+              <button class="act-btn ${st === 'washing' ? 'active' : ''}" onclick="setStatus('${b.id}', 'washing')">Lavando</button>
+              <button class="act-btn ${st === 'inspection' ? 'active' : ''}" onclick="setStatus('${b.id}', 'inspection')">Inspeção</button>
+              <button class="act-btn ${st === 'done' ? 'active' : ''}" onclick="setStatus('${b.id}', 'done')">Concluído</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function setStatus(id, status) {
+      const { error } = await db
+        .from('bookings')
+        .update({ status })
+        .eq('id', id);
+
+      if (error) {
+        alert('Erro ao atualizar status: ' + error.message);
+        return;
+      }
+      loadBookings();
+    }
+
+    loadBookings();
+    setInterval(loadBookings, 15000);
+  </script>
+</body>
+</html>
