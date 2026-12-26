@@ -8,19 +8,31 @@
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .container { max-width: 600px; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #334155; }
+    .container { max-width: 640px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #334155; gap: 8px; flex-wrap: wrap; }
     .header h1 { margin: 0; font-size: 20px; color: #38bdf8; }
-    .btn-refresh { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
-    .btn-refresh:hover { background: #334155; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .btn-top { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
+    .btn-top:hover { background: #334155; }
+    .btn-top.sound-on { border-color: #38bdf8; color: #7dd3fc; }
+    .alert-banner { display: none; background: #0284c7; color: #fff; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; font-weight: 700; justify-content: space-between; align-items: center; cursor: pointer; animation: pulse 1.2s ease-in-out 2; }
+    .alert-banner.show { display: flex; }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.01); } }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
     .stat { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; border: 1px solid #334155; }
     .stat strong { display: block; font-size: 20px; color: #38bdf8; }
     .stat span { font-size: 11px; color: #94a3b8; }
-    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; }
-    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .search { width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-size: 13px; outline: none; }
+    .search:focus { border-color: #38bdf8; }
+    .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .chip { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .chip.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; transition: border-color .25s, box-shadow .25s; }
+    .card.new-order { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,.35); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
     .order-id { font-weight: 700; font-size: 14px; color: #fff; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
     .b-en_route { background: #0284c7; color: #fff; }
     .b-washing { background: #d97706; color: #fff; }
     .b-inspection { background: #7c3aed; color: #fff; }
@@ -41,13 +53,33 @@
         <h1>LavaJet • Painel do Lavador</h1>
         <div style="font-size:12px; color:#94a3b8;" id="lastUpdate">Carregando...</div>
       </div>
-      <button class="btn-refresh" onclick="loadBookings()">↻ Atualizar</button>
+      <div class="header-actions">
+        <button class="btn-top sound-on" id="soundBtn" onclick="toggleSound()">🔔 Som: Ligado</button>
+        <button class="btn-top" onclick="loadBookings()">↻ Atualizar</button>
+      </div>
+    </div>
+
+    <div class="alert-banner" id="alertBanner" onclick="dismissAlert()">
+      <span id="alertText">Novo pedido recebido!</span>
+      <span>✕</span>
     </div>
 
     <div class="stats">
       <div class="stat"><strong id="stTotal">0</strong><span>Pedidos</span></div>
       <div class="stat"><strong id="stActive">0</strong><span>Em aberto</span></div>
       <div class="stat"><strong id="stRevenue">R$ 0</strong><span>Total</span></div>
+    </div>
+
+    <div class="toolbar">
+      <input class="search" id="searchInput" type="search" placeholder="Buscar por cliente, veículo, endereço ou #ID..." oninput="render()" />
+      <div class="filters">
+        <button class="chip active" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
+        <button class="chip" data-filter="all" onclick="setFilter('all', this)">Todos</button>
+        <button class="chip" data-filter="en_route" onclick="setFilter('en_route', this)">A caminho</button>
+        <button class="chip" data-filter="washing" onclick="setFilter('washing', this)">Lavando</button>
+        <button class="chip" data-filter="inspection" onclick="setFilter('inspection', this)">Inspeção</button>
+        <button class="chip" data-filter="done" onclick="setFilter('done', this)">Concluído</button>
+      </div>
     </div>
 
     <div id="list"></div>
@@ -65,33 +97,104 @@
       done: 'Concluído'
     };
 
-    async function loadBookings() {
-      const { data, error } = await db
-        .from('bookings')
-        .select('*')
-        .order('created_at', { ascending: false });
+    let allBookings = [];
+    let currentFilter = 'active';
+    let soundEnabled = true;
+    let highlightedIds = new Set();
+    let unreadNewCount = 0;
+    let audioCtx = null;
+    const baseTitle = document.title;
 
-      if (error) {
-        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${error.message}</div>`;
-        return;
-      }
+    function playAlertSound() {
+      if (!soundEnabled) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.26);
+        });
+      } catch (_) {}
+    }
 
-      document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
-      document.getElementById('stTotal').textContent = data.length;
-      document.getElementById('stActive').textContent = data.filter(b => b.status !== 'done').length;
-      const rev = data.reduce((sum, b) => sum + Number(b.total_price || 0), 0);
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('soundBtn');
+      btn.textContent = soundEnabled ? '🔔 Som: Ligado' : '🔕 Som: Mudo';
+      btn.classList.toggle('sound-on', soundEnabled);
+      if (soundEnabled) playAlertSound();
+    }
+
+    function showNewOrderAlert(booking) {
+      unreadNewCount += 1;
+      if (booking?.id) highlightedIds.add(booking.id);
+      const banner = document.getElementById('alertBanner');
+      const label = booking?.customer_name ? `${booking.customer_name} • R$ ${Number(booking.total_price || 0).toFixed(2)}` : '';
+      document.getElementById('alertText').textContent =
+        unreadNewCount === 1
+          ? `🔔 Novo pedido recebido! ${label}`
+          : `🔔 ${unreadNewCount} novos pedidos recebidos!`;
+      banner.classList.add('show');
+      document.title = `(${unreadNewCount}) ${baseTitle}`;
+      playAlertSound();
+    }
+
+    function dismissAlert() {
+      unreadNewCount = 0;
+      highlightedIds.clear();
+      document.getElementById('alertBanner').classList.remove('show');
+      document.title = baseTitle;
+      render();
+    }
+
+    function setFilter(filter, el) {
+      currentFilter = filter;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      render();
+    }
+
+    function updateStats() {
+      document.getElementById('stTotal').textContent = allBookings.length;
+      document.getElementById('stActive').textContent = allBookings.filter(b => b.status !== 'done').length;
+      const rev = allBookings.reduce((sum, b) => sum + Number(b.total_price || 0), 0);
       document.getElementById('stRevenue').textContent = 'R$ ' + rev;
+    }
 
-      if (!data.length) {
-        document.getElementById('list').innerHTML = `<div class="empty">Nenhum pedido recebido ainda.</div>`;
+    function render() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const filtered = allBookings.filter(b => {
+        const st = b.status || 'en_route';
+        if (currentFilter === 'active' && st === 'done') return false;
+        if (currentFilter !== 'active' && currentFilter !== 'all' && st !== currentFilter) return false;
+        if (!q) return true;
+        const hay = [
+          b.id, b.customer_name, b.vehicle, b.address, b.service_name, b.extras
+        ].filter(Boolean).join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+
+      if (!filtered.length) {
+        document.getElementById('list').innerHTML = `<div class="empty">Nenhum pedido encontrado para este filtro.</div>`;
         return;
       }
 
-      document.getElementById('list').innerHTML = data.map(b => {
+      document.getElementById('list').innerHTML = filtered.map(b => {
         const dt = new Date(b.created_at).toLocaleString('pt-BR');
         const st = b.status || 'en_route';
+        const isNew = highlightedIds.has(b.id);
         return `
-          <div class="card">
+          <div class="card ${isNew ? 'new-order' : ''}">
             <div class="card-top">
               <span class="order-id">#${b.id.slice(0, 6).toUpperCase()} • ${b.customer_name}</span>
               <span class="badge b-${st}">${STATUS_LABEL[st] || st}</span>
@@ -114,7 +217,25 @@
       }).join('');
     }
 
+    async function loadBookings() {
+      const { data, error } = await db
+        .from('bookings')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${error.message}</div>`;
+        return;
+      }
+
+      allBookings = data || [];
+      document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+      updateStats();
+      render();
+    }
+
     async function setStatus(id, status) {
+      highlightedIds.delete(id);
       const { error } = await db
         .from('bookings')
         .update({ status })
@@ -127,7 +248,20 @@
       loadBookings();
     }
 
+    function subscribeRealtime() {
+      db.channel('bookings-live')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, payload => {
+          loadBookings();
+          showNewOrderAlert(payload.new);
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, () => {
+          loadBookings();
+        })
+        .subscribe();
+    }
+
     loadBookings();
+    subscribeRealtime();
     setInterval(loadBookings, 15000);
   </script>
 </body>
