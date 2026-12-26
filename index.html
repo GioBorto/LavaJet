@@ -9,7 +9,10 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #e2e8f0; display: flex; justify-content: center; padding: 20px 12px; color: #0f172a; }
     .phone { width: 100%; max-width: 390px; background: #f8fafc; border-radius: 36px; border: 8px solid #0f172a; overflow: hidden; box-shadow: 0 20px 50px rgba(15,23,42,.25); min-height: 760px; display: flex; flex-direction: column; }
-    .topbar { background: #0ea5e9; color: #fff; padding: 16px 20px; font-weight: 700; font-size: 17px; display: flex; align-items: center; justify-content: space-between; }
+    .topbar { background: #0ea5e9; color: #fff; padding: 16px 20px; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .top-right { display: flex; align-items: center; gap: 8px; }
+    .lang-btn { background: rgba(255,255,255,.2); color: #fff; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .lang-btn:hover { background: rgba(255,255,255,.32); }
     .screen { padding: 16px; flex: 1; display: none; flex-direction: column; gap: 12px; overflow-y: auto; }
     .screen.active { display: flex; }
     .card { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 2px 8px rgba(15,23,42,.06); border: 1px solid #e2e8f0; }
@@ -39,38 +42,41 @@
   <div class="phone">
     <div class="topbar">
       <span id="title">LavaJet • Agendar</span>
-      <span id="dbStatus" style="font-size:11px; opacity:.95">● DB</span>
+      <div class="top-right">
+        <button class="lang-btn" id="langBtn" onclick="toggleLang()">EN</button>
+        <span id="dbStatus" style="font-size:11px; opacity:.95">● DB</span>
+      </div>
     </div>
 
     <!-- TELA 1: AGENDAR -->
     <div id="s1" class="screen active">
       <div class="card">
-        <strong>Olá, Carlos!</strong>
+        <strong id="greet">Olá, Carlos!</strong>
         <div class="muted">Rua das Flores, 120 • Honda Civic (ABC-1234)</div>
       </div>
 
-      <div class="map">Lavador mais próximo: 8 min</div>
+      <div class="map" id="mapText">Lavador mais próximo: 8 min</div>
 
       <div>
-        <strong style="font-size:14px;">Escolha o pacote</strong>
+        <strong style="font-size:14px;" id="pkgTitle">Escolha o pacote</strong>
         <div class="card pkg" style="margin-top:6px" onclick="selectPkg(this, 'Essencial', 45)">
-          <div><strong>Essencial</strong><div class="muted">40 min • Externa + aspiração leve</div></div>
+          <div><strong id="pkgEssName">Essencial</strong><div class="muted" id="pkgEssDesc">40 min • Externa + aspiração leve</div></div>
           <strong>R$ 45</strong>
         </div>
         <div class="card pkg selected" style="margin-top:6px" onclick="selectPkg(this, 'Completa', 75)">
-          <div><strong>Completa</strong><div class="muted">65 min • Externa + interna + cera</div></div>
+          <div><strong id="pkgComName">Completa</strong><div class="muted" id="pkgComDesc">65 min • Externa + interna + cera</div></div>
           <strong>R$ 75</strong>
         </div>
         <div class="card pkg" style="margin-top:6px" onclick="selectPkg(this, 'Premium', 150)">
-          <div><strong>Premium</strong><div class="muted">120 min • Completa + higienização</div></div>
+          <div><strong id="pkgPreName">Premium</strong><div class="muted" id="pkgPreDesc">120 min • Completa + higienização</div></div>
           <strong>R$ 150</strong>
         </div>
       </div>
 
       <div class="card">
-        <strong style="font-size:13px;">Extras opcionais</strong><br/>
-        <span class="pill" onclick="toggleExtra(this, 'Cera de proteção', 25)">+ Cera de proteção (R$ 25)</span>
-        <span class="pill" onclick="toggleExtra(this, 'Ar condicionado', 35)">+ Ar condicionado (R$ 35)</span>
+        <strong style="font-size:13px;" id="extrasTitle">Extras opcionais</strong><br/>
+        <span class="pill" id="extWax" onclick="toggleExtra(this, 'Cera de proteção', 25)">+ Cera de proteção (R$ 25)</span>
+        <span class="pill" id="extAc" onclick="toggleExtra(this, 'Ar condicionado', 35)">+ Ar condicionado (R$ 35)</span>
       </div>
 
       <button class="btn" id="confirmBtn" onclick="createBooking()">Confirmar Pedido • R$ 75</button>
@@ -93,40 +99,40 @@
       <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
         <div>
           <strong>Bruno S.</strong>
-          <div class="muted">★ 4.9 • 240 lavagens</div>
+          <div class="muted" id="washerMeta">★ 4.9 • 240 lavagens</div>
         </div>
-        <div class="muted">24 min restantes</div>
+        <div class="muted" id="etaText">24 min restantes</div>
       </div>
 
       <div class="card">
-        <strong style="font-size:14px;">Checklist ao vivo</strong>
-        <label class="check-item"><input type="checkbox" checked /> Inspeção e fotos iniciais</label>
-        <label class="check-item"><input type="checkbox" checked /> Lavagem exterior e rodas</label>
-        <label class="check-item"><input type="checkbox" /> Aspiração interna e painel</label>
-        <label class="check-item"><input type="checkbox" /> Cera rápida e acabamento</label>
+        <strong style="font-size:14px;" id="chkTitle">Checklist ao vivo</strong>
+        <label class="check-item"><input type="checkbox" checked /> <span id="chk1">Inspeção e fotos iniciais</span></label>
+        <label class="check-item"><input type="checkbox" checked /> <span id="chk2">Lavagem exterior e rodas</span></label>
+        <label class="check-item"><input type="checkbox" /> <span id="chk3">Aspiração interna e painel</span></label>
+        <label class="check-item"><input type="checkbox" /> <span id="chk4">Cera rápida e acabamento</span></label>
       </div>
 
-      <button class="btn" onclick="go(3)">Avançar para Serviço Concluído</button>
-      <button class="btn btn-outline" onclick="go(1)">Voltar para Agendar</button>
+      <button class="btn" id="advanceBtn" onclick="go(3)">Avançar para Serviço Concluído</button>
+      <button class="btn btn-outline" id="backBookBtn" onclick="go(1)">Voltar para Agendar</button>
     </div>
 
     <!-- TELA 3: AVALIAÇÃO -->
     <div id="s3" class="screen">
       <div class="card">
-        <strong>Serviço concluído por Bruno S.</strong>
-        <div class="muted">Confira o resultado antes de avaliar.</div>
+        <strong id="doneTitle">Serviço concluído por Bruno S.</strong>
+        <div class="muted" id="doneSub">Confira o resultado antes de avaliar.</div>
       </div>
 
       <div class="card">
-        <strong style="font-size:14px;">Fotos Antes e Depois</strong>
+        <strong style="font-size:14px;" id="baTitle">Fotos Antes e Depois</strong>
         <div class="ba-grid" style="margin-top:8px;">
-          <div class="ba-box" style="background:#64748b;">ANTES</div>
-          <div class="ba-box" style="background:#0284c7;">DEPOIS</div>
+          <div class="ba-box" style="background:#64748b;" id="beforeBox">ANTES</div>
+          <div class="ba-box" style="background:#0284c7;" id="afterBox">DEPOIS</div>
         </div>
       </div>
 
       <div class="card">
-        <strong style="font-size:14px; display:block; text-align:center;">Como foi a experiência?</strong>
+        <strong style="font-size:14px; display:block; text-align:center;" id="rateTitle">Como foi a experiência?</strong>
         <div class="stars" id="stars">
           <span onclick="rate(1)">☆</span>
           <span onclick="rate(2)">☆</span>
@@ -138,7 +144,7 @@
       </div>
 
       <div class="card">
-        <strong style="font-size:13px;">Adicionar gorjeta</strong><br/>
+        <strong style="font-size:13px;" id="tipTitle">Adicionar gorjeta</strong><br/>
         <span class="pill" onclick="selectTip(this, 5)">R$ 5</span>
         <span class="pill" onclick="selectTip(this, 10)">R$ 10</span>
         <span class="pill" onclick="selectTip(this, 15)">R$ 15</span>
@@ -159,6 +165,87 @@
     const SUPABASE_KEY = 'sb_publishable_NDxYuF3yJBbQuMIOEV1E8w_sjVxsBSt';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    const I18N = {
+      pt: {
+        titles: ['LavaJet • Agendar', 'Pedido em Andamento', 'Serviço Concluído'],
+        toggleLabel: 'EN',
+        greet: 'Olá, Carlos!',
+        map: 'Lavador mais próximo: 8 min',
+        pkgTitle: 'Escolha o pacote',
+        essName: 'Essencial', essDesc: '40 min • Externa + aspiração leve',
+        comName: 'Completa', comDesc: '65 min • Externa + interna + cera',
+        preName: 'Premium', preDesc: '120 min • Completa + higienização',
+        extrasTitle: 'Extras opcionais',
+        extWax: '+ Cera de proteção (R$ 25)',
+        extAc: '+ Ar condicionado (R$ 35)',
+        confirmPrefix: 'Confirmar Pedido',
+        saving: 'Salvando pedido...',
+        orderHeaderDefault: 'Pedido em andamento',
+        orderSavedSuffix: 'Salvo',
+        orderSummary: (pkg, total) => `${pkg} • Total R$ ${total}`,
+        steps: ['A caminho', 'Lavando', 'Inspeção', 'Concluído'],
+        washerMeta: '★ 4.9 • 240 lavagens',
+        eta: '24 min restantes',
+        chkTitle: 'Checklist ao vivo',
+        chk: ['Inspeção e fotos iniciais', 'Lavagem exterior e rodas', 'Aspiração interna e painel', 'Cera rápida e acabamento'],
+        advanceBtn: 'Avançar para Serviço Concluído',
+        backBookBtn: 'Voltar para Agendar',
+        doneTitle: 'Serviço concluído por Bruno S.',
+        doneSub: 'Confira o resultado antes de avaliar.',
+        baTitle: 'Fotos Antes e Depois',
+        before: 'ANTES', after: 'DEPOIS',
+        rateTitle: 'Como foi a experiência?',
+        commentPh: 'Escreva um comentário (opcional)...',
+        tipTitle: 'Adicionar gorjeta',
+        reviewBtn: 'Enviar Avaliação & Concluir',
+        sending: 'Enviando...',
+        needRating: 'Escolha de 1 a 5 estrelas antes de enviar!',
+        reviewOk: 'Avaliação salva! Voltando ao início.',
+        tabs: ['Agendar', 'Pedido', 'Avaliar']
+      },
+      en: {
+        titles: ['LavaJet • Book', 'Order in Progress', 'Service Completed'],
+        toggleLabel: 'PT',
+        greet: 'Hi, Carlos!',
+        map: 'Nearest washer: 8 min',
+        pkgTitle: 'Choose a package',
+        essName: 'Essential', essDesc: '40 min • Exterior + light vacuum',
+        comName: 'Complete', comDesc: '65 min • Exterior + interior + wax',
+        preName: 'Premium', preDesc: '120 min • Complete + sanitization',
+        extrasTitle: 'Optional extras',
+        extWax: '+ Protection wax (R$ 25)',
+        extAc: '+ AC sanitization (R$ 35)',
+        confirmPrefix: 'Confirm Order',
+        saving: 'Saving order...',
+        orderHeaderDefault: 'Order in progress',
+        orderSavedSuffix: 'Saved',
+        orderSummary: (pkg, total) => `${pkg} • Total R$ ${total}`,
+        steps: ['En route', 'Washing', 'Inspection', 'Done'],
+        washerMeta: '★ 4.9 • 240 washes',
+        eta: '24 min left',
+        chkTitle: 'Live checklist',
+        chk: ['Inspection & initial photos', 'Exterior & wheel wash', 'Interior vacuum & dash', 'Quick wax & finish'],
+        advanceBtn: 'Proceed to Completed Service',
+        backBookBtn: 'Back to Booking',
+        doneTitle: 'Service completed by Bruno S.',
+        doneSub: 'Check the result before rating.',
+        baTitle: 'Before & After Photos',
+        before: 'BEFORE', after: 'AFTER',
+        rateTitle: 'How was your experience?',
+        commentPh: 'Write a comment (optional)...',
+        tipTitle: 'Add a tip',
+        reviewBtn: 'Submit Review & Finish',
+        sending: 'Sending...',
+        needRating: 'Pick 1 to 5 stars before submitting!',
+        reviewOk: 'Review saved! Returning to start.',
+        tabs: ['Book', 'Order', 'Review']
+      }
+    };
+
+    let lang = localStorage.getItem('lavajet_lang') || 'pt';
+    if (!I18N[lang]) lang = 'pt';
+
+    let currentScreen = 1;
     let basePrice = 75;
     let extraPrice = 0;
     let pkgName = 'Completa';
@@ -166,11 +253,74 @@
     let currentBookingId = null;
     let currentRating = 0;
     let currentTip = 0;
+    let isSubmittingReview = false;
+
+    function applyLang() {
+      const t = I18N[lang];
+      document.documentElement.lang = lang === 'en' ? 'en' : 'pt-BR';
+      document.getElementById('langBtn').textContent = t.toggleLabel;
+      document.getElementById('title').textContent = t.titles[currentScreen - 1];
+      document.getElementById('greet').textContent = t.greet;
+      document.getElementById('mapText').textContent = t.map;
+      document.getElementById('pkgTitle').textContent = t.pkgTitle;
+      document.getElementById('pkgEssName').textContent = t.essName;
+      document.getElementById('pkgEssDesc').textContent = t.essDesc;
+      document.getElementById('pkgComName').textContent = t.comName;
+      document.getElementById('pkgComDesc').textContent = t.comDesc;
+      document.getElementById('pkgPreName').textContent = t.preName;
+      document.getElementById('pkgPreDesc').textContent = t.preDesc;
+      document.getElementById('extrasTitle').textContent = t.extrasTitle;
+      document.getElementById('extWax').textContent = t.extWax;
+      document.getElementById('extAc').textContent = t.extAc;
+
+      if (currentBookingId) {
+        document.getElementById('orderHeader').textContent = `Pedido #${currentBookingId.slice(0, 6).toUpperCase()} • ${t.orderSavedSuffix}`;
+      } else {
+        document.getElementById('orderHeader').textContent = t.orderHeaderDefault;
+      }
+
+      t.steps.forEach((label, i) => {
+        document.getElementById('st' + (i + 1)).textContent = label;
+      });
+      document.getElementById('washerMeta').textContent = t.washerMeta;
+      document.getElementById('etaText').textContent = t.eta;
+      document.getElementById('chkTitle').textContent = t.chkTitle;
+      t.chk.forEach((label, i) => {
+        document.getElementById('chk' + (i + 1)).textContent = label;
+      });
+      document.getElementById('advanceBtn').textContent = t.advanceBtn;
+      document.getElementById('backBookBtn').textContent = t.backBookBtn;
+      document.getElementById('doneTitle').textContent = t.doneTitle;
+      document.getElementById('doneSub').textContent = t.doneSub;
+      document.getElementById('baTitle').textContent = t.baTitle;
+      document.getElementById('beforeBox').textContent = t.before;
+      document.getElementById('afterBox').textContent = t.after;
+      document.getElementById('rateTitle').textContent = t.rateTitle;
+      document.getElementById('reviewComment').placeholder = t.commentPh;
+      document.getElementById('tipTitle').textContent = t.tipTitle;
+      if (!isSubmittingReview) {
+        document.getElementById('reviewBtn').textContent = t.reviewBtn;
+      }
+      t.tabs.forEach((label, i) => {
+        document.getElementById('t' + (i + 1)).textContent = label;
+      });
+      updatePrice();
+    }
+
+    function toggleLang() {
+      lang = lang === 'pt' ? 'en' : 'pt';
+      localStorage.setItem('lavajet_lang', lang);
+      applyLang();
+    }
 
     function updatePrice() {
+      const t = I18N[lang];
       const total = basePrice + extraPrice;
-      document.getElementById('confirmBtn').textContent = `Confirmar Pedido • R$ ${total}`;
-      document.getElementById('orderSummary').textContent = `${pkgName} • Total R$ ${total}`;
+      const btn = document.getElementById('confirmBtn');
+      if (!btn.disabled) {
+        btn.textContent = `${t.confirmPrefix} • R$ ${total}`;
+      }
+      document.getElementById('orderSummary').textContent = t.orderSummary(pkgName, total);
     }
 
     function selectPkg(el, name, price) {
@@ -205,11 +355,21 @@
       stars.forEach((s, i) => s.textContent = i < n ? '★' : '☆');
     }
 
+    function resetReviewState() {
+      currentRating = 0;
+      currentTip = 0;
+      currentBookingId = null;
+      document.querySelectorAll('#stars span').forEach(s => s.textContent = '☆');
+      document.getElementById('reviewComment').value = '';
+      document.querySelectorAll('#s3 .pill').forEach(p => p.classList.remove('selected'));
+    }
+
     async function createBooking() {
+      const t = I18N[lang];
       const btn = document.getElementById('confirmBtn');
       const total = basePrice + extraPrice;
       btn.disabled = true;
-      btn.textContent = 'Salvando pedido...';
+      btn.textContent = t.saving;
 
       const { data, error } = await db
         .from('bookings')
@@ -234,18 +394,20 @@
       }
 
       currentBookingId = data.id;
-      document.getElementById('orderHeader').textContent = `Pedido #${data.id.slice(0, 6).toUpperCase()} • Salvo`;
+      document.getElementById('orderHeader').textContent = `Pedido #${data.id.slice(0, 6).toUpperCase()} • ${t.orderSavedSuffix}`;
       go(2);
     }
 
     async function submitReview() {
+      const t = I18N[lang];
       if (!currentRating) {
-        alert('Escolha de 1 a 5 estrelas antes de enviar!');
+        alert(t.needRating);
         return;
       }
       const btn = document.getElementById('reviewBtn');
+      isSubmittingReview = true;
       btn.disabled = true;
-      btn.textContent = 'Enviando...';
+      btn.textContent = t.sending;
 
       const { error } = await db
         .from('reviews')
@@ -256,25 +418,30 @@
           tip_amount: currentTip
         }]);
 
+      isSubmittingReview = false;
       btn.disabled = false;
-      btn.textContent = 'Enviar Avaliação & Concluir';
+      btn.textContent = t.reviewBtn;
 
       if (error) {
         alert('Erro ao salvar avaliação: ' + error.message);
         return;
       }
 
-      alert('Avaliação salva no banco de dados! Obrigado por usar o LavaJet.');
+      alert(t.reviewOk);
+      resetReviewState();
+      go(1);
     }
 
     function go(num) {
-      const titles = ['LavaJet • Agendar', 'Pedido em Andamento', 'Serviço Concluído'];
-      document.getElementById('title').textContent = titles[num - 1];
+      currentScreen = num;
+      document.getElementById('title').textContent = I18N[lang].titles[num - 1];
       [1, 2, 3].forEach(i => {
         document.getElementById('s' + i).classList.toggle('active', i === num);
         document.getElementById('t' + i).classList.toggle('active', i === num);
       });
     }
+
+    applyLang();
   </script>
 </body>
 </html>
