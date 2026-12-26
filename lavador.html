@@ -8,16 +8,15 @@
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .container { max-width: 640px; margin: 0 auto; }
+    .container { max-width: 660px; margin: 0 auto; }
     .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #334155; gap: 8px; flex-wrap: wrap; }
     .header h1 { margin: 0; font-size: 20px; color: #38bdf8; }
     .header-actions { display: flex; gap: 8px; align-items: center; }
     .btn-top { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
     .btn-top:hover { background: #334155; }
     .btn-top.sound-on { border-color: #38bdf8; color: #7dd3fc; }
-    .alert-banner { display: none; background: #0284c7; color: #fff; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; font-weight: 700; justify-content: space-between; align-items: center; cursor: pointer; animation: pulse 1.2s ease-in-out 2; }
+    .alert-banner { display: none; background: #0284c7; color: #fff; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; font-weight: 700; justify-content: space-between; align-items: center; cursor: pointer; }
     .alert-banner.show { display: flex; }
-    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.01); } }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
     .stat { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; border: 1px solid #334155; }
     .stat strong { display: block; font-size: 20px; color: #38bdf8; }
@@ -40,9 +39,16 @@
     .info { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin-bottom: 10px; }
     .info strong { color: #f8fafc; }
     .price { font-size: 15px; font-weight: 700; color: #38bdf8; margin-top: 4px; }
+    .photos-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .photo-slot { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px; font-size: 12px; }
+    .photo-slot label { display: block; font-weight: 700; color: #e2e8f0; margin-bottom: 6px; cursor: pointer; }
+    .photo-slot input[type="file"] { width: 100%; font-size: 11px; color: #94a3b8; }
+    .photo-slot img { width: 100%; height: 92px; object-fit: cover; border-radius: 8px; margin-top: 6px; display: block; }
     .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
     .act-btn { padding: 8px 4px; font-size: 11px; font-weight: 600; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer; }
     .act-btn.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+    .complete-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .complete-btn:disabled { opacity: .6; cursor: not-allowed; }
     .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
   </style>
 </head>
@@ -88,6 +94,7 @@
   <script>
     const SUPABASE_URL = 'https://ovoqkfmxaaaccowcsdqq.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_NDxYuF3yJBbQuMIOEV1E8w_sjVxsBSt';
+    const BUCKET = 'booking-photos';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const STATUS_LABEL = {
@@ -171,6 +178,66 @@
       document.getElementById('stRevenue').textContent = 'R$ ' + rev;
     }
 
+    async function uploadPhoto(bookingId, kind, file) {
+      if (!file) return null;
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const path = `${bookingId}/${kind}-${Date.now()}.${ext}`;
+
+      const { error: upErr } = await db.storage
+        .from(BUCKET)
+        .upload(path, file, { upsert: true });
+
+      if (upErr) throw upErr;
+
+      const { data } = db.storage.from(BUCKET).getPublicUrl(path);
+      const col = kind === 'before' ? 'before_photo_url' : 'after_photo_url';
+
+      const { error: dbErr } = await db
+        .from('bookings')
+        .update({ [col]: data.publicUrl })
+        .eq('id', bookingId);
+
+      if (dbErr) throw dbErr;
+      return data.publicUrl;
+    }
+
+    async function handlePhotoChange(bookingId, kind, inputEl) {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      inputEl.disabled = true;
+      try {
+        await uploadPhoto(bookingId, kind, file);
+        await loadBookings();
+      } catch (err) {
+        alert('Erro ao enviar foto: ' + err.message);
+      } finally {
+        inputEl.disabled = false;
+      }
+    }
+
+    async function completeBooking(bookingId, btnEl) {
+      btnEl.disabled = true;
+      const oldText = btnEl.textContent;
+      btnEl.textContent = 'Concluindo...';
+
+      const { error } = await db
+        .from('bookings')
+        .update({
+          status: 'done',
+          completed_at: new Date().toISOString()
+        })
+        .eq('id', bookingId);
+
+      btnEl.disabled = false;
+      btnEl.textContent = oldText;
+
+      if (error) {
+        alert('Erro ao concluir pedido: ' + error.message);
+        return;
+      }
+      await loadBookings();
+    }
+
     function render() {
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
       const filtered = allBookings.filter(b => {
@@ -206,12 +273,28 @@
               <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Recebido em ${dt}</div>
               <div class="price">R$ ${Number(b.total_price).toFixed(2)}</div>
             </div>
+
+            <div class="photos-box">
+              <div class="photo-slot">
+                <label>📷 Foto ANTES</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${b.id}', 'before', this)" />
+                ${b.before_photo_url ? `<img src="${b.before_photo_url}" alt="Antes" />` : ''}
+              </div>
+              <div class="photo-slot">
+                <label>📷 Foto DEPOIS</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${b.id}', 'after', this)" />
+                ${b.after_photo_url ? `<img src="${b.after_photo_url}" alt="Depois" />` : ''}
+              </div>
+            </div>
+
             <div class="actions">
               <button class="act-btn ${st === 'en_route' ? 'active' : ''}" onclick="setStatus('${b.id}', 'en_route')">A caminho</button>
               <button class="act-btn ${st === 'washing' ? 'active' : ''}" onclick="setStatus('${b.id}', 'washing')">Lavando</button>
               <button class="act-btn ${st === 'inspection' ? 'active' : ''}" onclick="setStatus('${b.id}', 'inspection')">Inspeção</button>
               <button class="act-btn ${st === 'done' ? 'active' : ''}" onclick="setStatus('${b.id}', 'done')">Concluído</button>
             </div>
+
+            ${st !== 'done' ? `<button class="complete-btn" onclick="completeBooking('${b.id}', this)">✅ Concluir e avisar cliente</button>` : ''}
           </div>
         `;
       }).join('');
@@ -236,9 +319,10 @@
 
     async function setStatus(id, status) {
       highlightedIds.delete(id);
+      const patch = status === 'done' ? { status, completed_at: new Date().toISOString() } : { status };
       const { error } = await db
         .from('bookings')
-        .update({ status })
+        .update(patch)
         .eq('id', id);
 
       if (error) {
