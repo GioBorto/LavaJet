@@ -216,6 +216,8 @@
     }
 
     async function completeBooking(bookingId, btnEl) {
+      const booking = allBookings.find(b => b.id === bookingId);
+      const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
       btnEl.disabled = true;
       const oldText = btnEl.textContent;
       btnEl.textContent = 'Concluindo...';
@@ -235,7 +237,20 @@
         alert('Erro ao concluir pedido: ' + error.message);
         return;
       }
+      alert(customerEmail
+        ? `Pedido concluído. E-mail cadastrado para notificação: ${customerEmail}.`
+        : 'Pedido concluído sem e-mail cadastrado; nenhuma notificação foi enviada.');
       await loadBookings();
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[char]);
     }
 
     function render() {
@@ -260,6 +275,7 @@
         const dt = new Date(b.created_at).toLocaleString('pt-BR');
         const st = b.status || 'en_route';
         const isNew = highlightedIds.has(b.id);
+        const customerEmail = typeof b.customer_email === 'string' ? b.customer_email.trim() : '';
         return `
           <div class="card ${isNew ? 'new-order' : ''}">
             <div class="card-top">
@@ -269,6 +285,7 @@
             <div class="info">
               <div><strong>Veículo:</strong> ${b.vehicle}</div>
               <div><strong>Endereço:</strong> ${b.address}</div>
+              ${customerEmail ? `<div style="font-size:11px; color:#94a3b8;">E-mail: ${escapeHtml(customerEmail)}</div>` : ''}
               <div><strong>Pacote:</strong> ${b.service_name}${b.extras ? ' + ' + b.extras : ''}</div>
               <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Recebido em ${dt}</div>
               <div class="price">R$ ${Number(b.total_price).toFixed(2)}</div>
