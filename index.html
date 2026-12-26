@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LavaJá — Protótipo</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #e2e8f0; display: flex; justify-content: center; padding: 20px 12px; color: #0f172a; }
+    .phone { width: 100%; max-width: 390px; background: #f8fafc; border-radius: 36px; border: 8px solid #0f172a; overflow: hidden; box-shadow: 0 20px 50px rgba(15,23,42,.25); min-height: 760px; display: flex; flex-direction: column; }
+    .topbar { background: #0ea5e9; color: #fff; padding: 16px 20px; font-weight: 700; font-size: 17px; display: flex; align-items: center; justify-content: space-between; }
+    .screen { padding: 16px; flex: 1; display: none; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .screen.active { display: flex; }
+    .card { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 2px 8px rgba(15,23,42,.06); border: 1px solid #e2e8f0; }
+    .muted { color: #64748b; font-size: 13px; }
+    .map { height: 120px; background: linear-gradient(135deg, #bae6fd, #e0f2fe); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 600; color: #0369a1; border: 1px dashed #38bdf8; }
+    .pkg { cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: .15s; }
+    .pkg.selected { border: 2px solid #0ea5e9; background: #f0f9ff; }
+    .pill { display: inline-block; padding: 6px 10px; border-radius: 999px; border: 1px solid #cbd5e1; font-size: 12px; cursor: pointer; background: #fff; margin: 4px 4px 0 0; }
+    .pill.selected { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+    .btn { width: 100%; background: #0ea5e9; color: #fff; border: 0; border-radius: 12px; padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: auto; }
+    .btn-outline { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; margin-top: 8px; }
+    .steps { display: flex; justify-content: space-between; font-size: 11px; text-align: center; gap: 4px; }
+    .step { flex: 1; padding: 6px 2px; border-radius: 8px; background: #e2e8f0; color: #475569; }
+    .step.done { background: #0ea5e9; color: #fff; font-weight: 600; }
+    .check-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; font-size: 14px; }
+    .ba-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ba-box { height: 96px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #fff; }
+    .stars { display: flex; gap: 8px; font-size: 28px; cursor: pointer; justify-content: center; }
+    textarea { width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; padding: 10px; font-size: 13px; resize: none; }
+    .tabs { display: flex; border-top: 1px solid #e2e8f0; background: #fff; }
+    .tab { flex: 1; padding: 10px 4px; text-align: center; font-size: 11px; cursor: pointer; color: #64748b; }
+    .tab.active { color: #0ea5e9; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <div class="topbar">
+      <span id="title">LavaJá • Agendar</span>
+      <span style="font-size:12px; opacity:.9">DEMO</span>
+    </div>
+
+    <!-- TELA 1: AGENDAR -->
+    <div id="s1" class="screen active">
+      <div class="card">
+        <strong>Olá, Carlos!</strong>
+        <div class="muted">Rua das Flores, 120 • Honda Civic (ABC-1234)</div>
+      </div>
+
+      <div class="map">Lavador mais próximo: 8 min</div>
+
+      <div>
+        <strong style="font-size:14px;">Escolha o pacote</strong>
+        <div class="card pkg" style="margin-top:6px" onclick="selectPkg(this, 'Essencial', 45)">
+          <div><strong>Essencial</strong><div class="muted">40 min • Externa + aspiração leve</div></div>
+          <strong>R$ 45</strong>
+        </div>
+        <div class="card pkg selected" style="margin-top:6px" onclick="selectPkg(this, 'Completa', 75)">
+          <div><strong>Completa</strong><div class="muted">65 min • Externa + interna + cera</div></div>
+          <strong>R$ 75</strong>
+        </div>
+        <div class="card pkg" style="margin-top:6px" onclick="selectPkg(this, 'Premium', 150)">
+          <div><strong>Premium</strong><div class="muted">120 min • Completa + higienização</div></div>
+          <strong>R$ 150</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong style="font-size:13px;">Extras opcionais</strong><br/>
+        <span class="pill" onclick="toggleExtra(this, 25)">+ Cera de proteção (R$ 25)</span>
+        <span class="pill" onclick="toggleExtra(this, 35)">+ Ar condicionado (R$ 35)</span>
+      </div>
+
+      <button class="btn" id="confirmBtn" onclick="go(2)">Confirmar Pedido • R$ 75</button>
+    </div>
+
+    <!-- TELA 2: EM ANDAMENTO -->
+    <div id="s2" class="screen">
+      <div class="card">
+        <strong>Pedido #4820 • Em Andamento</strong>
+        <div class="muted" id="orderSummary">Completa • Total R$ 75</div>
+      </div>
+
+      <div class="steps">
+        <div class="step done" id="st1">A caminho</div>
+        <div class="step done" id="st2">Lavando</div>
+        <div class="step" id="st3">Inspeção</div>
+        <div class="step" id="st4">Concluído</div>
+      </div>
+
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <strong>Bruno S.</strong>
+          <div class="muted">★ 4.9 • 240 lavagens</div>
+        </div>
+        <div class="muted">24 min restantes</div>
+      </div>
+
+      <div class="card">
+        <strong style="font-size:14px;">Checklist ao vivo</strong>
+        <label class="check-item"><input type="checkbox" checked /> Inspeção e fotos iniciais</label>
+        <label class="check-item"><input type="checkbox" checked /> Lavagem exterior e rodas</label>
+        <label class="check-item"><input type="checkbox" /> Aspiração interna e painel</label>
+        <label class="check-item"><input type="checkbox" /> Cera rápida e acabamento</label>
+      </div>
+
+      <button class="btn" onclick="go(3)">Avançar para Serviço Concluído</button>
+      <button class="btn btn-outline" onclick="go(1)">Voltar para Agendar</button>
+    </div>
+
+    <!-- TELA 3: AVALIAÇÃO -->
+    <div id="s3" class="screen">
+      <div class="card">
+        <strong>Serviço concluído por Bruno S.</strong>
+        <div class="muted">Confira o resultado antes de avaliar.</div>
+      </div>
+
+      <div class="card">
+        <strong style="font-size:14px;">Fotos Antes e Depois</strong>
+        <div class="ba-grid" style="margin-top:8px;">
+          <div class="ba-box" style="background:#64748b;">ANTES</div>
+          <div class="ba-box" style="background:#0284c7;">DEPOIS</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong style="font-size:14px; display:block; text-align:center;">Como foi a experiência?</strong>
+        <div class="stars" id="stars">
+          <span onclick="rate(1)">☆</span>
+          <span onclick="rate(2)">☆</span>
+          <span onclick="rate(3)">☆</span>
+          <span onclick="rate(4)">☆</span>
+          <span onclick="rate(5)">☆</span>
+        </div>
+        <textarea rows="2" placeholder="Escreva um comentário (opcional)..."></textarea>
+      </div>
+
+      <div class="card">
+        <strong style="font-size:13px;">Adicionar gorjeta</strong><br/>
+        <span class="pill" onclick="selectTip(this, 5)">R$ 5</span>
+        <span class="pill" onclick="selectTip(this, 10)">R$ 10</span>
+        <span class="pill" onclick="selectTip(this, 15)">R$ 15</span>
+      </div>
+
+      <button class="btn" onclick="alert('Avaliação enviada! Obrigado por usar o LavaJá.')">Enviar Avaliação & Concluir</button>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" id="t1" onclick="go(1)">Agendar</div>
+      <div class="tab" id="t2" onclick="go(2)">Pedido</div>
+      <div class="tab" id="t3" onclick="go(3)">Avaliar</div>
+    </div>
+  </div>
+
+  <script>
+    let basePrice = 75;
+    let extraPrice = 0;
+    let pkgName = 'Completa';
+
+    function updatePrice() {
+      const total = basePrice + extraPrice;
+      document.getElementById('confirmBtn').textContent = `Confirmar Pedido • R$ ${total}`;
+      document.getElementById('orderSummary').textContent = `${pkgName} • Total R$ ${total}`;
+    }
+
+    function selectPkg(el, name, price) {
+      document.querySelectorAll('.pkg').forEach(p => p.classList.remove('selected'));
+      el.classList.add('selected');
+      pkgName = name;
+      basePrice = price;
+      updatePrice();
+    }
+
+    function toggleExtra(el, price) {
+      el.classList.toggle('selected');
+      extraPrice += el.classList.contains('selected') ? price : -price;
+      updatePrice();
+    }
+
+    function selectTip(el) {
+      el.parentElement.querySelectorAll('.pill').forEach(p => p.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+
+    function rate(n) {
+      const stars = document.querySelectorAll('#stars span');
+      stars.forEach((s, i) => s.textContent = i < n ? '★' : '☆');
+    }
+
+    function go(num) {
+      const titles = ['LavaJá • Agendar', 'Pedido #4820', 'Serviço Concluído'];
+      document.getElementById('title').textContent = titles[num - 1];
+      [1, 2, 3].forEach(i => {
+        document.getElementById('s' + i).classList.toggle('active', i === num);
+        document.getElementById('t' + i).classList.toggle('active', i === num);
+      });
+    }
+  </script>
+</body>
+</html>
