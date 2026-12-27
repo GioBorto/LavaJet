@@ -52,6 +52,9 @@
     .complete-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
     .complete-btn:disabled { opacity: .6; cursor: not-allowed; }
     .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
+    .auth-panel { display: flex; gap: 8px; margin-bottom: 12px; }
+    .auth-panel input { flex: 1; min-width: 0; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; }
+    .auth-panel button { background: #0ea5e9; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -71,6 +74,11 @@
       <span id="alertText">Novo pedido recebido!</span>
       <span>✕</span>
     </div>
+
+    <form class="auth-panel" id="operatorAuth" onsubmit="authenticateOperator(event)">
+      <input id="operatorSecret" type="password" autocomplete="current-password" placeholder="Segredo de operador configurado no servidor" required />
+      <button type="submit">Conectar</button>
+    </form>
 
     <div class="stats">
       <div class="stat"><strong id="stTotal">0</strong><span>Pedidos</span></div>
@@ -100,6 +108,7 @@
     const SUPABASE_KEY = 'sb_publishable_NDxYuF3yJBbQuMIOEV1E8w_sjVxsBSt';
     const BUCKET = 'booking-photos';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const OPERATOR_SECRET_KEY = 'lavajet.operator.secret';
 
     const STATUS_LABEL = {
       pending: 'Novo pedido',
@@ -117,6 +126,29 @@
     let unreadNewCount = 0;
     let audioCtx = null;
     const baseTitle = document.title;
+    let operatorSecret = sessionStorage.getItem(OPERATOR_SECRET_KEY) || '';
+    document.getElementById('operatorSecret').value = operatorSecret;
+
+    function operatorHeaders(json = false) {
+      return {
+        ...(json ? { 'Content-Type': 'application/json' } : {}),
+        ...(operatorSecret ? { Authorization: `Bearer ${operatorSecret}` } : {})
+      };
+    }
+
+    async function authenticateOperator(event) {
+      event.preventDefault();
+      operatorSecret = document.getElementById('operatorSecret').value.trim();
+      if (!operatorSecret) return;
+      const { error } = await loadBookings();
+      if (!error) {
+        sessionStorage.setItem(OPERATOR_SECRET_KEY, operatorSecret);
+        document.getElementById('operatorAuth').style.display = 'none';
+      } else {
+        operatorSecret = '';
+        sessionStorage.removeItem(OPERATOR_SECRET_KEY);
+      }
+    }
 
     function playAlertSound() {
       if (!soundEnabled) return;
@@ -197,14 +229,12 @@
       if (upErr) throw upErr;
 
       const { data } = db.storage.from(BUCKET).getPublicUrl(path);
-      const col = kind === 'before' ? 'before_photo_url' : 'after_photo_url';
-
-      const { error: dbErr } = await db
-        .from('bookings')
-        .update({ [col]: data.publicUrl })
-        .eq('id', bookingId);
-
-      if (dbErr) throw dbErr;
+      const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/photos`, {
+        method: 'PATCH',
+        headers: operatorHeaders(true),
+        body: JSON.stringify({ kind, url: data.publicUrl })
+      });
+      if (!response.ok) throw new Error('Não foi possível salvar a foto no pedido.');
       return data.publicUrl;
     }
 
@@ -237,22 +267,13 @@
       const oldText = btnEl.textContent;
       btnEl.textContent = 'Concluindo...';
 
-      const { error } = await db
-        .from('bookings')
-        .update({ status: 'done' })
-        .eq('id', bookingId);
-
       btnEl.disabled = false;
       btnEl.textContent = oldText;
-
-      if (error) {
-        alert('Erro ao concluir pedido: ' + error.message);
-        return;
-      }
+      const result = await updateBookingStatus(bookingId, 'done');
+      if (!result.ok) return;
       alert(customerEmail
         ? `Pedido concluído. E-mail cadastrado para notificação: ${customerEmail}.`
         : 'Pedido concluído sem e-mail cadastrado; nenhuma notificação foi enviada.');
-      await loadBookings();
     }
 
     function escapeHtml(value) {
@@ -268,17 +289,23 @@
     function normalizeBooking(record) {
       const customer = Array.isArray(record.customer) ? record.customer[0] : record.customer;
       const servicePackage = Array.isArray(record.package) ? record.package[0] : record.package;
-      const postalCity = [record.postal_code, record.city].filter(Boolean).join(' ');
+      const vehicle = Array.isArray(record.vehicle) ? record.vehicle[0] : record.vehicle;
+      const postalCity = [record.postalCode || record.postal_code, record.city].filter(Boolean).join(' ');
       return {
         ...record,
         customer_name: customer?.name || record.customer_name || 'Cliente',
         customer_email: customer?.email || record.customer_email || '',
-        vehicle: record.vehicle || 'Não informado',
-        address: [record.address_line, postalCity].filter(Boolean).join(', ') || record.address || '—',
+        vehicle: record.vehicleDescription || record.vehicle_description
+          || [vehicle?.make, vehicle?.model, vehicle?.plate].filter(Boolean).join(' ')
+          || (typeof record.vehicle === 'string' ? record.vehicle : '') || 'Não informado',
+        address: [record.addressLine || record.address_line, postalCity].filter(Boolean).join(', ') || record.address || '—',
         service_name: servicePackage?.name || record.service_name || 'Serviço',
-        total_price: record.total_cents != null
-          ? Number(record.total_cents) / 100
-          : Number(record.total_price || 0)
+        total_price: (record.totalCents ?? record.total_cents) != null
+          ? Number(record.totalCents ?? record.total_cents) / 100
+          : Number(record.total_price || 0),
+        created_at: record.createdAt || record.created_at,
+        before_photo_url: record.beforePhotoUrl || record.before_photo_url,
+        after_photo_url: record.afterPhotoUrl || record.after_photo_url
       };
     }
 
@@ -357,20 +384,60 @@
     }
 
     async function loadBookings() {
-      const { data, error } = await db
-        .from('bookings')
-        .select('*, customer:customers(name,email), package:service_packages(name)')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${error.message}</div>`;
-        return;
+      if (!operatorSecret) {
+        document.getElementById('list').innerHTML = '<div class="empty">Informe o segredo de operador para carregar os pedidos.</div>';
+        return { error: true };
+      }
+      let response;
+      let result;
+      try {
+        response = await fetch('/api/bookings?page=1&pageSize=100', {
+          headers: operatorHeaders()
+        });
+        result = await response.json().catch(() => ({}));
+      } catch {
+        document.getElementById('list').innerHTML = '<div class="empty">Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.</div>';
+        return { error: true };
+      }
+      if (!response.ok) {
+        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${escapeHtml(result.error || response.statusText)}</div>`;
+        if (response.status === 401) {
+          document.getElementById('operatorAuth').style.display = 'flex';
+        }
+        return { error: true };
       }
 
-      allBookings = (data || []).map(normalizeBooking);
+      allBookings = (result.items || []).map(normalizeBooking);
       document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
       updateStats();
       render();
+      return { error: false };
+    }
+
+    async function updateBookingStatus(id, status) {
+      let response;
+      let result;
+      try {
+        response = await fetch(`/api/bookings/${encodeURIComponent(id)}/status`, {
+          method: 'PATCH',
+          headers: operatorHeaders(true),
+          body: JSON.stringify({ status })
+        });
+        result = await response.json().catch(() => ({}));
+      } catch {
+        alert('Não foi possível conectar ao servidor. O pedido não foi atualizado.');
+        return { ok: false };
+      }
+      if (!response.ok) {
+        alert(result.error === 'invalid_transition'
+          ? 'Transição não permitida; avance os estados na ordem.'
+          : result.error === 'AFTER_PHOTO_REQUIRED'
+            ? 'Envie a foto DEPOIS antes de concluir.'
+            : `Erro ao atualizar pedido: ${result.error || response.statusText}`);
+        return { ok: false };
+      }
+      await loadBookings();
+      return { ok: true, notificationStatus: result.notificationStatus };
     }
 
     async function setStatus(id, status) {
@@ -384,33 +451,17 @@
         return;
       }
       highlightedIds.delete(id);
-      const { error } = await db
-        .from('bookings')
-        .update({ status })
-        .eq('id', id);
-
-      if (error) {
-        alert('Erro ao atualizar status: ' + error.message);
-        return;
-      }
-      loadBookings();
+      await updateBookingStatus(id, status);
     }
 
-    function subscribeRealtime() {
-      db.channel('bookings-live')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, payload => {
-          loadBookings();
-          showNewOrderAlert(payload.new);
-        })
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, () => {
-          loadBookings();
-        })
-        .subscribe();
+    if (operatorSecret) {
+      loadBookings().then(({ error }) => {
+        if (!error) document.getElementById('operatorAuth').style.display = 'none';
+      });
+    } else {
+      document.getElementById('list').innerHTML = '<div class="empty">Abra o painel em http://localhost:3000/lavador e conecte com o segredo de operador.</div>';
     }
-
-    loadBookings();
-    subscribeRealtime();
-    setInterval(loadBookings, 15000);
+    setInterval(() => { if (operatorSecret) loadBookings(); }, 15000);
   </script>
 </body>
 </html>

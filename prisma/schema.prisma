@@ -96,6 +96,7 @@ model Booking {
   status         BookingStatus         @default(pending)
   scheduledAt    DateTime?             @map("scheduled_at") @db.Timestamptz(6)
   addressLine    String                @map("address_line")
+  vehicleDescription String?           @map("vehicle_description")
   postalCode     String?               @map("postal_code")
   city           String?
   lat            Float?

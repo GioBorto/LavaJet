@@ -251,14 +251,21 @@ checks = {
         and "const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine" in create_route
         and "postalCode: input.selectedPlace?.postcode" in create_route
     ),
-    "lavador maps Prisma booking fields and matching status values": (
-        ".select('*, customer:customers(name,email), package:service_packages(name)')" in (ROOT / "lavador.html").read_text()
-        and "Number(record.total_cents) / 100" in (ROOT / "lavador.html").read_text()
+    "lavador uses authenticated same-origin booking APIs and maps Prisma fields": (
+        "fetch('/api/bookings?page=1&pageSize=100'" in (ROOT / "lavador.html").read_text()
+        and "Authorization: `Bearer ${operatorSecret}`" in (ROOT / "lavador.html").read_text()
+        and "result.items || []" in (ROOT / "lavador.html").read_text()
         and "customer_name: customer?.name" in (ROOT / "lavador.html").read_text()
+        and "record.totalCents ?? record.total_cents" in (ROOT / "lavador.html").read_text()
+        and "record.addressLine || record.address_line" in (ROOT / "lavador.html").read_text()
+        and "record.vehicleDescription || record.vehicle_description" in (ROOT / "lavador.html").read_text()
         and "on_the_way" in (ROOT / "lavador.html").read_text()
-        and "completed_at" not in (ROOT / "lavador.html").read_text()
         and "function canAdvanceStatus(current, next)" in (ROOT / "lavador.html").read_text()
         and "if (!booking.after_photo_url)" in (ROOT / "lavador.html").read_text()
+        and "fetch(`/api/bookings/${encodeURIComponent(id)}/status`" in (ROOT / "lavador.html").read_text()
+        and "fetch(`/api/bookings/${encodeURIComponent(bookingId)}/photos`" in (ROOT / "lavador.html").read_text()
+        and ".from('bookings')" not in (ROOT / "lavador.html").read_text()
+        and "postgres_changes" not in (ROOT / "lavador.html").read_text()
     ),
     "bookings are included in Supabase Realtime when available": (
         "supabase_realtime" in realtime_migration

@@ -115,6 +115,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [workflow, setWorkflow] = useState<WashWorkflow>("MOBILE_WASH");
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
+  const [vehicleDescription, setVehicleDescription] = useState("");
   const [addressLine, setAddressLine] = useState("");
   const [street, setStreet] = useState("");
   const [postcode, setPostcode] = useState("");
@@ -319,6 +320,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         body: JSON.stringify({
           customerName: customerName.trim(),
           customerEmail: email || null,
+          vehicleDescription: vehicleDescription.trim() || null,
           addressLine: selectedPlace.street,
           postalCode: postcode || undefined,
           city: city || undefined,
@@ -564,6 +566,17 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             required
             value={customerName}
             onChange={(event) => setCustomerName(event.target.value)}
+          />
+          <label className="field-label vehicle-label" htmlFor="vehicle-description">
+            {t("vehicleDescription")} <span className="optional">({t("optional")})</span>
+          </label>
+          <input
+            id="vehicle-description"
+            autoComplete="off"
+            maxLength={160}
+            placeholder={t("vehicleDescriptionPlaceholder")}
+            value={vehicleDescription}
+            onChange={(event) => setVehicleDescription(event.target.value)}
           />
 
           <div className="location-heading">
