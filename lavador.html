@@ -105,7 +105,7 @@
 
   <script>
     const SUPABASE_URL = 'https://ovoqkfmxaaaccowcsdqq.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_NDxYuF3yJBbQuMIOEV1E8w_sjVxsBSt';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92b3FrZm14YWFhY2Nvd2NzZHFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMDkxOTEsImV4cCI6MjExMzg4NTE5MX0.m9RpCE4Z5ztRK0zmxOzNza7CJzq_9IfhjizjuZghLY0';
     const BUCKET = 'booking-photos';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const OPERATOR_SECRET_KEY = 'lavajet.operator.secret';
@@ -258,10 +258,7 @@
         alert('Conclua as etapas na ordem: a caminho, lavando e inspeção.');
         return;
       }
-      if (!booking.after_photo_url) {
-        alert('Envie a foto DEPOIS antes de concluir o pedido.');
-        return;
-      }
+      
       const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
       btnEl.disabled = true;
       const oldText = btnEl.textContent;
