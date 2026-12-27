@@ -281,10 +281,16 @@ describe("Melide server-side domain", () => {
       { upToKm: 10, feeCents: 900 },
       { upToKm: 25, feeCents: 1_800 },
     ]);
+    expect(parseTravelBands("5,10,15,20,25", "500,900,1300,1800,2200", 25))
+      .toHaveLength(5);
+    expect(parseTravelBands("5,10,15,20,30", "500,900,1300,1800,2200", 25))
+      .toHaveLength(5);
     expect(() => parseTravelBands("5,10,25", "", 25))
       .toThrowError(PricingConfigurationError);
+    expect(() => parseTravelBands("5,10,15,20,25", "500,900,1300,1800", 25))
+      .toThrow("exactly one fee per TRAVEL_BANDS_KM threshold");
     expect(() => parseTravelBands("5,10,20", "500,900,1800", 25))
-      .toThrowError(PricingConfigurationError);
+      .toThrow("must cover MAX_SERVICE_RADIUS_KM");
     expect(calculateServerPrice({
       basePriceCents: 7_500,
       distanceKm: 7.25,

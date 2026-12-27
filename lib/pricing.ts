@@ -29,22 +29,24 @@ export function parseTravelBands(
   if (!feeConfig?.trim()) {
     throw new PricingConfigurationError("TRAVEL_BANDS_FEES_CENTS must be configured");
   }
+  if (!Number.isFinite(maxRadiusKm) || maxRadiusKm <= 0) {
+    throw new PricingConfigurationError("MAX_SERVICE_RADIUS_KM must be a positive finite number");
+  }
   const parseList = (value: string): number[] => value.split(",").map((item) => {
     if (!item.trim()) {
       throw new PricingConfigurationError("Travel pricing configuration contains an empty value");
     }
-    return Number(item.trim());
+    const parsed = Number(item.trim());
+    if (!Number.isFinite(parsed)) {
+      throw new PricingConfigurationError("Travel pricing configuration contains a non-numeric value");
+    }
+    return parsed;
   });
   const limits = parseList(limitsValue);
   const fees = parseList(feeConfig);
-  if (
-    limits.length === 0
-    || limits.length !== fees.length
-    || !Number.isFinite(maxRadiusKm)
-    || limits[limits.length - 1] !== maxRadiusKm
-  ) {
+  if (limits.length !== fees.length) {
     throw new PricingConfigurationError(
-      "Travel pricing bands must match the configured service radius",
+      "TRAVEL_BANDS_FEES_CENTS must contain exactly one fee per TRAVEL_BANDS_KM threshold",
     );
   }
   const bands = limits.map((upToKm, index) => ({
@@ -64,6 +66,11 @@ export function parseTravelBands(
       );
     }
     previousLimit = band.upToKm;
+  }
+  if (bands[bands.length - 1].upToKm < maxRadiusKm) {
+    throw new PricingConfigurationError(
+      `The final travel band (${bands[bands.length - 1].upToKm} km) must cover MAX_SERVICE_RADIUS_KM (${maxRadiusKm} km)`,
+    );
   }
   return bands;
 }
