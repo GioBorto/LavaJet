@@ -50,6 +50,10 @@
     .complete-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
     .complete-btn:disabled { opacity: .6; cursor: not-allowed; }
     .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
+    .load-error { text-align: left; color: #fecaca; border-color: #b91c1c; }
+    .load-error strong { display: block; color: #fca5a5; margin-bottom: 8px; }
+    .load-error div { margin-top: 4px; overflow-wrap: anywhere; }
+    .load-error span { color: #f8fafc; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -79,8 +83,8 @@
     <div class="toolbar">
       <input class="search" id="searchInput" type="search" placeholder="Buscar por cliente, veículo, endereço ou #ID..." oninput="render()" />
       <div class="filters">
-        <button class="chip active" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
-        <button class="chip" data-filter="all" onclick="setFilter('all', this)">Todos</button>
+        <button class="chip" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
+        <button class="chip active" data-filter="all" onclick="setFilter('all', this)">Todos</button>
         <button class="chip" data-filter="en_route" onclick="setFilter('en_route', this)">A caminho</button>
         <button class="chip" data-filter="washing" onclick="setFilter('washing', this)">Lavando</button>
         <button class="chip" data-filter="inspection" onclick="setFilter('inspection', this)">Inspeção</button>
@@ -105,7 +109,7 @@
     };
 
     let allBookings = [];
-    let currentFilter = 'active';
+    let currentFilter = 'all';
     let soundEnabled = true;
     let highlightedIds = new Set();
     let unreadNewCount = 0;
@@ -317,21 +321,59 @@
       }).join('');
     }
 
-    async function loadBookings() {
-      const { data, error } = await db
-        .from('bookings')
-        .select('*')
-        .order('created_at', { ascending: false });
+    function showLoadError(error) {
+      const list = document.getElementById('list');
+      const panel = document.createElement('div');
+      panel.className = 'empty load-error';
+      panel.setAttribute('role', 'alert');
 
-      if (error) {
-        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${error.message}</div>`;
+      const title = document.createElement('strong');
+      title.textContent = 'Erro ao carregar pedidos';
+      panel.appendChild(title);
+
+      const fields = [
+        ['Mensagem', error?.message || (typeof error === 'string' ? error : '')],
+        ['Código', error?.code],
+        ['Detalhes', error?.details],
+        ['Sugestão', error?.hint],
+        ['Status', error?.status]
+      ];
+      fields.forEach(([label, value]) => {
+        if (value === undefined || value === null || value === '') return;
+        const line = document.createElement('div');
+        const name = document.createElement('span');
+        name.textContent = `${label}: `;
+        line.append(name, document.createTextNode(String(value)));
+        panel.appendChild(line);
+      });
+
+      list.replaceChildren(panel);
+      document.getElementById('stTotal').textContent = '—';
+      document.getElementById('stActive').textContent = '—';
+      document.getElementById('stRevenue').textContent = '—';
+      document.getElementById('lastUpdate').textContent = 'Falha ao atualizar';
+    }
+
+    async function loadBookings() {
+      try {
+        const { data, error } = await db
+          .from('bookings')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          showLoadError(error);
+          return;
+        }
+
+        allBookings = data || [];
+        document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+        updateStats();
+        render();
+      } catch (error) {
+        showLoadError(error);
         return;
       }
-
-      allBookings = data || [];
-      document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
-      updateStats();
-      render();
     }
 
     async function setStatus(id, status) {
