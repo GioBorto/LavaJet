@@ -283,6 +283,14 @@ describe("Melide server-side domain", () => {
     ]);
     expect(parseTravelBands("5,10,15,20,25", "500,900,1300,1800,2200", 25))
       .toHaveLength(5);
+    expect(parseTravelBands("5,10,15,20,25", "0,500,1000,1500,2000", 25))
+      .toEqual([
+        { upToKm: 5, feeCents: 0 },
+        { upToKm: 10, feeCents: 500 },
+        { upToKm: 15, feeCents: 1_000 },
+        { upToKm: 20, feeCents: 1_500 },
+        { upToKm: 25, feeCents: 2_000 },
+      ]);
     expect(parseTravelBands("5,10,15,20,30", "500,900,1300,1800,2200", 25))
       .toHaveLength(5);
     expect(() => parseTravelBands("5,10,25", "", 25))
