@@ -6,7 +6,11 @@ import {
   getGeoConfiguration,
 } from "../../../lib/geo";
 import { createServerGeocoder, resolveAddressCoordinates } from "../../../lib/geocoding";
-import { calculateServerPrice, type TravelBand } from "../../../lib/pricing";
+import {
+  calculateServerPrice,
+  parseTravelBands,
+  PricingConfigurationError,
+} from "../../../lib/pricing";
 import { prisma } from "../../../lib/prisma";
 import { deliverBookingNotification } from "../../../lib/notification-delivery";
 import {
@@ -56,22 +60,6 @@ function serverEnv(name: string): string | undefined {
     process?: { env?: Record<string, string | undefined> };
   };
   return runtime.process?.env?.[name];
-}
-
-function getTravelBands(maxRadiusKm: number): TravelBand[] {
-  const limits = serverEnv("TRAVEL_BANDS_KM")?.split(",").map(Number);
-  const fees = serverEnv("TRAVEL_BANDS_FEES_CENTS")?.split(",").map(Number);
-  if (!limits || !fees || limits.length === 0 || limits.length !== fees.length) {
-    throw new Error("Travel pricing configuration is missing");
-  }
-  const bands = limits.map((upToKm, index) => ({
-    upToKm,
-    feeCents: fees[index],
-  }));
-  if (bands[bands.length - 1].upToKm !== maxRadiusKm) {
-    throw new Error("Travel pricing must cover the configured service radius");
-  }
-  return bands;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -233,11 +221,20 @@ export async function POST(request: Request): Promise<Response> {
       basePriceCents: packageRecord.basePriceCents,
       distanceKm: route.serviceDistanceKm,
     }, {
-      travelBands: getTravelBands(geoConfiguration.maxServiceRadiusKm),
+      travelBands: parseTravelBands(
+        serverEnv("TRAVEL_BANDS_KM"),
+        serverEnv("TRAVEL_BANDS_FEES_CENTS"),
+        geoConfiguration.maxServiceRadiusKm,
+      ),
     });
-  } catch {
-    console.error("Booking pricing configuration or package lookup failed");
-    return Response.json({ error: "pricing_unavailable" }, { status: 500 });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Unknown pricing error";
+    console.error("Booking pricing or package lookup failed:", reason);
+    const missingPricing = error instanceof PricingConfigurationError;
+    return Response.json({
+      error: missingPricing ? "pricing_configuration_missing" : "pricing_unavailable",
+      ...(serverEnv("NODE_ENV") === "development" ? { detail: reason } : {}),
+    }, { status: missingPricing ? 503 : 500 });
   }
 
   try {

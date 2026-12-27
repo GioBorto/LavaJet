@@ -66,9 +66,12 @@ function messageForBookingError(code: string): string {
     case "package_unavailable":
       return "Este pacote não está mais disponível. Atualize a página e escolha outro.";
     case "pricing_unavailable":
+    case "pricing_configuration_missing":
     case "distance_calculation_failed":
     case "address_validation_unavailable":
-      return "Não foi possível calcular o preço agora. Tente novamente em instantes.";
+      return code === "pricing_configuration_missing"
+        ? "A tabela de deslocamento ainda não está configurada no servidor. Nenhum valor foi cobrado; tente novamente mais tarde."
+        : "Não foi possível calcular o preço agora. Tente novamente em instantes.";
     case "rate_limit_exceeded":
       return "Muitas tentativas em sequência. Aguarde um momento e tente novamente.";
     default:

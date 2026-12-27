@@ -13,7 +13,11 @@ import {
   getGeoConfiguration,
   haversineDistanceKm,
 } from "../lib/geo";
-import { calculateServerPrice } from "../lib/pricing";
+import {
+  calculateServerPrice,
+  parseTravelBands,
+  PricingConfigurationError,
+} from "../lib/pricing";
 import {
   canTransitionBookingStatus,
   validateBookingTransition,
@@ -272,6 +276,15 @@ describe("Melide server-side domain", () => {
   });
 
   it("calculates price from server-provided package amount and configured bands", () => {
+    expect(parseTravelBands("5,10,25", "500,900,1800", 25)).toEqual([
+      { upToKm: 5, feeCents: 500 },
+      { upToKm: 10, feeCents: 900 },
+      { upToKm: 25, feeCents: 1_800 },
+    ]);
+    expect(() => parseTravelBands("5,10,25", "", 25))
+      .toThrowError(PricingConfigurationError);
+    expect(() => parseTravelBands("5,10,20", "500,900,1800", 25))
+      .toThrowError(PricingConfigurationError);
     expect(calculateServerPrice({
       basePriceCents: 7_500,
       distanceKm: 7.25,

@@ -13,6 +13,61 @@ export interface ServerPriceQuote {
   totalCents: number;
 }
 
+export class PricingConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PricingConfigurationError";
+  }
+}
+
+export function parseTravelBands(
+  limitConfig: string | undefined,
+  feeConfig: string | undefined,
+  maxRadiusKm: number,
+): TravelBand[] {
+  const limitsValue = limitConfig?.trim() || String(maxRadiusKm);
+  if (!feeConfig?.trim()) {
+    throw new PricingConfigurationError("TRAVEL_BANDS_FEES_CENTS must be configured");
+  }
+  const parseList = (value: string): number[] => value.split(",").map((item) => {
+    if (!item.trim()) {
+      throw new PricingConfigurationError("Travel pricing configuration contains an empty value");
+    }
+    return Number(item.trim());
+  });
+  const limits = parseList(limitsValue);
+  const fees = parseList(feeConfig);
+  if (
+    limits.length === 0
+    || limits.length !== fees.length
+    || !Number.isFinite(maxRadiusKm)
+    || limits[limits.length - 1] !== maxRadiusKm
+  ) {
+    throw new PricingConfigurationError(
+      "Travel pricing bands must match the configured service radius",
+    );
+  }
+  const bands = limits.map((upToKm, index) => ({
+    upToKm,
+    feeCents: fees[index],
+  }));
+  let previousLimit = 0;
+  for (const band of bands) {
+    if (
+      !Number.isFinite(band.upToKm)
+      || band.upToKm <= previousLimit
+      || !Number.isSafeInteger(band.feeCents)
+      || band.feeCents < 0
+    ) {
+      throw new PricingConfigurationError(
+        "Travel pricing bands must use increasing limits and non-negative CHF cents",
+      );
+    }
+    previousLimit = band.upToKm;
+  }
+  return bands;
+}
+
 export function calculateServerPrice(
   input: { basePriceCents: number; distanceKm: number },
   configuration: PricingConfiguration,

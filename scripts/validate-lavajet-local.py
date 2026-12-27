@@ -11,6 +11,7 @@ logistics = (ROOT / "foundation/src/domain/logistics.ts").read_text()
 custody = (ROOT / "foundation/src/domain/custody.ts").read_text()
 schema = (ROOT / "prisma/schema.prisma").read_text()
 migration = (ROOT / "prisma/migrations/0001_init/migration.sql").read_text()
+realtime_migration = (ROOT / "prisma/migrations/0002_bookings_realtime/migration.sql").read_text()
 seed = (ROOT / "prisma/seed.ts").read_text()
 geo = (ROOT / "lib/geo.ts").read_text()
 pricing = (ROOT / "lib/pricing.ts").read_text()
@@ -93,6 +94,13 @@ checks = {
         and "totalCents" in pricing
         and "travelBands" in create_route
         and "input.price" not in create_route
+    ),
+    "pricing configuration errors are explicit and fail closed": (
+        "export function parseTravelBands" in pricing
+        and "TRAVEL_BANDS_FEES_CENTS must be configured" in pricing
+        and "pricing_configuration_missing" in create_route
+        and "TRAVEL_BANDS_FEES_CENTS" in env_example
+        and "parseTravelBands(\"5,10,25\", \"\", 25)" in test_suite
     ),
     "booking state is strict and requires after photo": (
         'pending: ["on_the_way", "cancelled"]' in booking_state
@@ -216,6 +224,17 @@ checks = {
         and "lat: input.selectedPlace.lat" in create_route
         and "const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine" in create_route
         and "postalCode: input.selectedPlace?.postcode" in create_route
+    ),
+    "lavador maps Prisma booking fields and matching status values": (
+        ".select('*, customer:customers(name,email), package:service_packages(name)')" in (ROOT / "lavador.html").read_text()
+        and "Number(record.total_cents) / 100" in (ROOT / "lavador.html").read_text()
+        and "customer_name: customer?.name" in (ROOT / "lavador.html").read_text()
+        and "on_the_way" in (ROOT / "lavador.html").read_text()
+        and "completed_at" not in (ROOT / "lavador.html").read_text()
+    ),
+    "bookings are included in Supabase Realtime when available": (
+        "supabase_realtime" in realtime_migration
+        and "ALTER PUBLICATION supabase_realtime ADD TABLE public.bookings" in realtime_migration
     ),
     "checkout has three steps and responsive mobile styling": (
         all(
