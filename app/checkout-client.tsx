@@ -100,7 +100,8 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [addressLine, setAddressLine] = useState("");
-  const [postalCode, setPostalCode] = useState("");
+  const [street, setStreet] = useState("");
+  const [postcode, setPostcode] = useState("");
   const [city, setCity] = useState("");
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
@@ -167,7 +168,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   function chooseAddress(suggestion: AddressSuggestion) {
     setAddressLine(suggestion.label);
     setStreet(suggestion.street);
-    setPostalCode(suggestion.postcode);
+    setPostcode(suggestion.postcode);
     setCity(suggestion.city);
     setSelectedPlace({
       label: suggestion.label,
@@ -189,7 +190,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     setAddressLine("");
     setStreet("");
     setSelectedPlace(null);
-    setPostalCode("");
+    setPostcode("");
     setCity("");
     setAddressSuggestions([]);
     if (!navigator.geolocation) {
@@ -220,7 +221,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         ].filter(Boolean).join(", ");
         setAddressLine(label);
         setStreet(streetAddress);
-        setPostalCode(postcode);
+        setPostcode(postcode);
         setCity(addressCity);
         setSelectedPlace({
           ...nextCoordinates,
@@ -292,7 +293,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           customerName: customerName.trim(),
           customerEmail: email || null,
           addressLine: selectedPlace.street,
-          postalCode: postalCode || undefined,
+          postalCode: postcode || undefined,
           city: city || undefined,
           selectedPlace,
           packageId: selectedPackage.id,
@@ -518,7 +519,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                 setAddressLine(event.target.value);
                 setSelectedPlace(null);
                 setStreet("");
-                setPostalCode("");
+                setPostcode("");
                 setCity("");
                 setLocationStatus("");
               }}
@@ -573,9 +574,9 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                 autoComplete="postal-code"
                 maxLength={16}
                 placeholder="Ex.: 6815"
-                value={postalCode}
+                value={postcode}
                 onChange={(event) => {
-                  setPostalCode(event.target.value);
+                  setPostcode(event.target.value);
                   setSelectedPlace(null);
                   setLocationStatus("");
                 }}
@@ -654,7 +655,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             <div><dt>Pacote</dt><dd>{selectedPackage?.name ?? "Lavagem móvel"}</dd></div>
             <div><dt>Atendimento</dt><dd>{workflow === "MOBILE_WASH" ? "Lavagem no local" : "Buscar, lavar em Melide e devolver"}</dd></div>
             <div><dt>Nome</dt><dd>{customerName}</dd></div>
-            <div><dt>Endereço</dt><dd>{booking.booking.addressLine}{[postalCode, city].filter(Boolean).length ? `, ${[postalCode, city].filter(Boolean).join(" ")}` : ""}</dd></div>
+            <div><dt>Endereço</dt><dd>{booking.booking.addressLine}{[postcode, city].filter(Boolean).length ? `, ${[postcode, city].filter(Boolean).join(" ")}` : ""}</dd></div>
             <div><dt>Preço inicial</dt><dd>{currency.format(booking.quote.basePriceCents / 100)}</dd></div>
             <div><dt>Deslocamento</dt><dd>{currency.format(booking.quote.travelFeeCents / 100)}</dd></div>
             <div><dt>Distância rodoviária</dt><dd>{booking.quote.distanceKm.toFixed(1)} km</dd></div>

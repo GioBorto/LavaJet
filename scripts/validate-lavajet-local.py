@@ -20,6 +20,7 @@ delivery = (ROOT / "lib/notification-delivery.ts").read_text()
 webhook = (ROOT / "app/api/webhooks/supabase-bookings/route.ts").read_text()
 create_route = (ROOT / "app/api/bookings/route.ts").read_text()
 status_route = (ROOT / "app/api/bookings/[id]/status/route.ts").read_text()
+checkout_client = (ROOT / "app/checkout-client.tsx").read_text()
 test_suite = (ROOT / "tests/stage2.test.ts").read_text()
 env_example = (ROOT / ".env.example").read_text()
 
@@ -198,6 +199,17 @@ checks = {
         and "disabled={!selectedPlace || busy}" in (ROOT / "app/checkout-client.tsx").read_text()
         and "300);" in (ROOT / "app/checkout-client.tsx").read_text()
     ),
+    "checkout form states for street, postal code, city and suggestions are declared": all(
+        declaration in checkout_client
+        for declaration in (
+            'const [street, setStreet] = useState("");',
+            'const [postcode, setPostcode] = useState("");',
+            'const [city, setCity] = useState("");',
+            "const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);",
+            "const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);",
+            'const [suggestionStatus, setSuggestionStatus] = useState("");',
+        )
+    ) and "setPostalCode(" not in checkout_client,
     "booking accepts selected address and coordinates without geocoder lookup": (
         "selectedPlace: z.object({" in create_route
         and "serviceCoordinates = {" in create_route
