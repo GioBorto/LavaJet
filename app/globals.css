@@ -19,9 +19,12 @@ button, input, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 
 .checkout-shell { width: min(100% - 32px, 700px); margin: 0 auto; padding: 14px 0 30px; }
-.brand-header { display: flex; justify-content: center; padding: 6px 0 18px; }
+.brand-header { position: relative; display: flex; justify-content: center; padding: 6px 0 18px; }
 .brand { color: #12345a; display: inline-flex; align-items: center; gap: 8px; font-size: 25px; font-weight: 850; letter-spacing: -1.3px; text-decoration: none; }
 .brand-mark { color: #1874e8; font-size: 24px; }
+.locale-switcher { position: absolute; top: 7px; right: 0; display: flex; gap: 3px; padding: 3px; border: 1px solid #e4eaf1; border-radius: 999px; background: #fff; }
+.locale-switcher button { min-width: 29px; padding: 5px 6px; border: 0; border-radius: 999px; color: #68798d; background: transparent; font-size: 10px; font-weight: 750; cursor: pointer; }
+.locale-switcher button.active { color: #fff; background: #176ddc; }
 
 .hero-card { overflow: hidden; border-radius: 22px; background: linear-gradient(135deg, #176ddc, #0646a6); color: #fff; padding: 24px; box-shadow: 0 16px 36px #1359ae24; }
 .hero-copy { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -124,6 +127,8 @@ input::placeholder, textarea::placeholder { color: #9aa7b6; }
 .alert { margin: 0 0 13px; padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; }
 .alert.error { border: 1px solid #ffd8d5; color: #a33530; background: #fff4f3; }
 .alert.success { border: 1px solid #c7eed9; color: #17683f; background: #effbf4; }
+.confirmation-card { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; padding: 14px; border: 1px solid #c7eed9; border-radius: 12px; color: #17683f; background: #effbf4; font-size: 12px; overflow-wrap: anywhere; }
+.confirmation-card strong { font-size: 15px; }
 
 .order-summary { margin: 0; padding: 2px 0; }
 .order-summary > div { display: flex; justify-content: space-between; gap: 15px; padding: 11px 0; border-bottom: 1px solid #edf1f5; font-size: 13px; }

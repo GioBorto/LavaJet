@@ -224,6 +224,14 @@
 
     async function completeBooking(bookingId, btnEl) {
       const booking = allBookings.find(b => b.id === bookingId);
+      if (booking?.status !== 'inspection') {
+        alert('Conclua as etapas na ordem: a caminho, lavando e inspeção.');
+        return;
+      }
+      if (!booking.after_photo_url) {
+        alert('Envie a foto DEPOIS antes de concluir o pedido.');
+        return;
+      }
       const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
       btnEl.disabled = true;
       const oldText = btnEl.textContent;
@@ -272,6 +280,15 @@
           ? Number(record.total_cents) / 100
           : Number(record.total_price || 0)
       };
+    }
+
+    function canAdvanceStatus(current, next) {
+      return ({
+        pending: ['on_the_way'],
+        on_the_way: ['washing'],
+        washing: ['inspection'],
+        inspection: ['done']
+      }[current] || []).includes(next);
     }
 
     function render() {
@@ -357,6 +374,15 @@
     }
 
     async function setStatus(id, status) {
+      const booking = allBookings.find(b => b.id === id);
+      if (!booking || !canAdvanceStatus(booking.status, status)) {
+        alert('Esta transição de status não é permitida. Avance as etapas na ordem indicada.');
+        return;
+      }
+      if (status === 'done' && !booking.after_photo_url) {
+        alert('Envie a foto DEPOIS antes de concluir o pedido.');
+        return;
+      }
       highlightedIds.delete(id);
       const { error } = await db
         .from('bookings')

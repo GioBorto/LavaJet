@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  resolveLocale,
+  supportedLocales,
+  translate,
+  type Locale,
+  type TranslationKey,
+} from "../lib/i18n";
 
 export interface CheckoutPackage {
   id: string;
@@ -48,34 +55,39 @@ interface CreatedBooking {
   };
 }
 
-const currency = new Intl.NumberFormat("de-CH", {
-  style: "currency",
-  currency: "CHF",
-});
+interface ConfirmationResult {
+  booking: CreatedBooking["booking"] & {
+    status: string;
+    totalCents: number;
+    travelFeeCents: number;
+    subtotalCents: number;
+    distanceKm: number | string | null;
+  };
+  mode: "MOCK_CHECKOUT" | "PAY_ON_SITE";
+  idempotent: boolean;
+}
 
-const steps = ["Serviço & Local", "E-mail (opcional)", "Pagamento"];
-
-function messageForBookingError(code: string): string {
+function messageForBookingError(code: string, t: (key: TranslationKey) => string): string {
   switch (code) {
     case "out_of_service_area":
-      return "Este endereço fica fora da nossa área de atendimento. Estamos atendendo em Melide e região.";
+      return t("locationOutside");
     case "address_not_found":
-      return "Não conseguimos localizar esse endereço. Confira o texto ou use sua localização atual.";
+      return t("addressNotFound");
     case "address_location_mismatch":
-      return "O endereço não corresponde à localização selecionada. Atualize o endereço ou tente novamente.";
+      return t("addressMismatch");
     case "package_unavailable":
-      return "Este pacote não está mais disponível. Atualize a página e escolha outro.";
+      return t("packageUnavailable");
     case "pricing_unavailable":
     case "pricing_configuration_missing":
     case "distance_calculation_failed":
     case "address_validation_unavailable":
       return code === "pricing_configuration_missing"
-        ? "A tabela de deslocamento ainda não está configurada no servidor. Nenhum valor foi cobrado; tente novamente mais tarde."
-        : "Não foi possível calcular o preço agora. Tente novamente em instantes.";
+        ? t("pricingConfigMissing")
+        : t("pricingUnavailable");
     case "rate_limit_exceeded":
-      return "Muitas tentativas em sequência. Aguarde um momento e tente novamente.";
+      return t("rateLimited");
     default:
-      return "Não foi possível registrar o pedido. Verifique os dados e tente novamente.";
+      return t("bookingFailed");
   }
 }
 
@@ -95,6 +107,7 @@ function recommendPackages(packages: CheckoutPackage[]) {
 }
 
 export default function CheckoutClient({ packages }: { packages: CheckoutPackage[] }) {
+  const [locale, setLocale] = useState<Locale>("it");
   const [step, setStep] = useState(0);
   const [selectedPackageId, setSelectedPackageId] = useState(
     () => recommendPackages(packages).mobile?.id ?? packages[0]?.id ?? "",
@@ -113,10 +126,22 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [booking, setBooking] = useState<CreatedBooking | null>(null);
-  const [paymentMessage, setPaymentMessage] = useState("");
+  const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
+  const [confirmationKey, setConfirmationKey] = useState("");
 
   const selectedPackage = packages.find((item) => item.id === selectedPackageId);
   const quickPackages = useMemo(() => recommendPackages(packages), [packages]);
+  const currency = useMemo(() => new Intl.NumberFormat(
+    { it: "it-CH", de: "de-CH", fr: "fr-CH", en: "en-CH" }[locale],
+    { style: "currency", currency: "CHF" },
+  ), [locale]);
+  const t = (key: TranslationKey) => translate(locale, key);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const steps = [t("stepService"), t("stepEmail"), t("stepPayment")];
 
   useEffect(() => {
     const query = addressLine.trim();
@@ -128,7 +153,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(async () => {
-      setSuggestionStatus("A procurar endereços…");
+      setSuggestionStatus(t("searchingAddresses"));
       try {
         const response = await fetch(`/api/geocode/search?q=${encodeURIComponent(query)}`, {
           method: "GET",
@@ -139,12 +164,12 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         const suggestions = result.results ?? [];
         setAddressSuggestions(suggestions);
         setSuggestionStatus(
-          suggestions.length ? "Selecione o endereço correto." : "Nenhum endereço encontrado. Continue digitando.",
+          suggestions.length ? t("selectCorrectAddress") : t("noAddressFound"),
         );
       } catch {
         if (!controller.signal.aborted) {
           setAddressSuggestions([]);
-          setSuggestionStatus("Sugestões indisponíveis. Você pode informar o endereço manualmente.");
+          setSuggestionStatus(t("addressSuggestionsUnavailable"));
         }
       }
     }, 300);
@@ -153,7 +178,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [addressLine, step, selectedPlace]);
+  }, [addressLine, step, selectedPlace, locale]);
 
   function chooseWorkflow(nextWorkflow: WashWorkflow) {
     const recommendedPackage = nextWorkflow === "MOBILE_WASH"
@@ -183,13 +208,13 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     });
     setAddressSuggestions([]);
     setSuggestionStatus("");
-    setLocationStatus(`Endereço selecionado: ${suggestion.label}`);
+    setLocationStatus(`${t("addressSelected")}: ${suggestion.label}`);
     setError("");
   }
 
   function useCurrentLocation() {
     setError("");
-    setLocationStatus("A obter localização…");
+    setLocationStatus(t("gettingLocation"));
     setAddressLine("");
     setStreet("");
     setSelectedPlace(null);
@@ -197,12 +222,12 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     setCity("");
     setAddressSuggestions([]);
     if (!navigator.geolocation) {
-      setLocationStatus("A geolocalização não está disponível. Digite o endereço manualmente.");
+      setLocationStatus(t("locationUnavailable"));
       return;
     }
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       const nextCoordinates = { lat: coords.latitude, lng: coords.longitude };
-      setLocationStatus("Localização obtida. Procurando o endereço…");
+      setLocationStatus(t("locationObtained"));
       try {
         const response = await fetch("/api/geocode/reverse", {
           method: "POST",
@@ -237,17 +262,17 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           streetAddress,
           [postcode, addressCity].filter(Boolean).join(" "),
         ].filter(Boolean).join(", ");
-        setLocationStatus(`Endereço encontrado: ${formattedAddress}`);
+        setLocationStatus(`${t("addressFound")}: ${formattedAddress}`);
       } catch {
-        setLocationStatus("Não foi possível formatar o endereço. Digite-o abaixo para confirmar.");
+        setLocationStatus(t("formatAddressFailed"));
       }
     }, (positionError) => {
       if (positionError.code === positionError.PERMISSION_DENIED) {
-        setLocationStatus("A localização foi negada. Você pode digitar o endereço.");
+        setLocationStatus(t("locationDenied"));
       } else if (positionError.code === positionError.TIMEOUT) {
-        setLocationStatus("A localização demorou demasiado. Tente novamente ou digite o endereço.");
+        setLocationStatus(t("locationTimeout"));
       } else {
-        setLocationStatus("Não foi possível obter a localização. Você pode digitar o endereço.");
+        setLocationStatus(t("locationFailed"));
       }
     }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 });
   }
@@ -256,19 +281,19 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     event.preventDefault();
     setError("");
     if (!selectedPackageId || !selectedPackage) {
-      setError("Escolha um pacote para continuar.");
+      setError(t("choosePackageError"));
       return;
     }
     if (!customerName.trim()) {
-      setError("Informe seu nome para continuar.");
+      setError(t("enterNameError"));
       return;
     }
     if (!selectedPlace?.street.trim() || selectedPlace.street.trim().length < 4) {
-      setError("Informe um endereço completo ou use sua localização atual.");
+      setError(t("completeAddressError"));
       return;
     }
     if (!selectedPlace) {
-      setError("Selecione um endereço da lista.");
+      setError(t("chooseAddressError"));
       return;
     }
     setStep(1);
@@ -276,14 +301,13 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
 
   async function createBooking(skipEmail: boolean) {
     setError("");
-    setPaymentMessage("");
     const email = skipEmail ? "" : customerEmail.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError("Confira o e-mail ou escolha “Pular por agora”.");
+      setError(t("emailInvalid"));
       return;
     }
     if (!selectedPackage) {
-      setError("Escolha um pacote para continuar.");
+      setError(t("choosePackageError"));
       setStep(0);
       return;
     }
@@ -305,13 +329,15 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       });
       const result = await response.json() as CreatedBooking & { error?: string };
       if (!response.ok) {
-        setError(messageForBookingError(result.error ?? ""));
+        setError(messageForBookingError(result.error ?? "", t));
         return;
       }
       setBooking(result);
+      setConfirmation(null);
+      setConfirmationKey(crypto.randomUUID());
       setStep(2);
     } catch {
-      setError("Falha de conexão ao registrar o pedido. Tente novamente.");
+      setError(t("connectionFailed"));
     } finally {
       setBusy(false);
     }
@@ -324,17 +350,51 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     try {
       const response = await fetch(`/api/bookings/${encodeURIComponent(booking.booking.id)}/payment`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": confirmationKey,
+        },
         body: JSON.stringify({ mode }),
       });
-      const result = await response.json() as { message?: string; error?: string };
+      const result = await response.json() as {
+        error?: string;
+        booking?: ConfirmationResult["booking"];
+        idempotent?: boolean;
+      };
       if (!response.ok) {
-        setError("Não foi possível confirmar esta opção de pagamento.");
+        const confirmationErrors: Record<string, TranslationKey> = {
+          quote_changed: "quoteChanged",
+          out_of_service_area: "locationOutside",
+          package_unavailable: "packageUnavailable",
+          pricing_configuration_missing: "pricingConfigMissing",
+          booking_confirmation_conflict: "confirmationConflict",
+          idempotency_key_conflict: "confirmationConflict",
+        };
+        setError(t(confirmationErrors[result.error ?? ""] ?? "confirmFailed"));
         return;
       }
-      setPaymentMessage(result.message ?? "Pedido registrado.");
+      if (!result.booking) {
+        setError(t("confirmFailed"));
+        return;
+      }
+      setBooking({
+        ...booking,
+        booking: {
+          ...booking.booking,
+          id: result.booking.id,
+          code: result.booking.code,
+          addressLine: result.booking.addressLine,
+        },
+        quote: {
+          basePriceCents: result.booking.subtotalCents,
+          travelFeeCents: result.booking.travelFeeCents,
+          totalCents: result.booking.totalCents,
+          distanceKm: Number(result.booking.distanceKm ?? booking.quote.distanceKm),
+        },
+      });
+      setConfirmation({ booking: result.booking, mode, idempotent: result.idempotent ?? false });
     } catch {
-      setError("Falha de conexão ao confirmar o pagamento.");
+      setError(t("confirmationConnectionFailed"));
     } finally {
       setBusy(false);
     }
@@ -343,40 +403,53 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   return (
     <main className="checkout-shell">
       <header className="brand-header">
-        <a className="brand" href="/" aria-label="LavaJet, início">
+        <a className="brand" href="/" aria-label={t("brandLabel")}>
           <span className="brand-mark" aria-hidden="true">✦</span>
           LavaJet
         </a>
+        <nav className="locale-switcher" aria-label={t("languageLabel")}>
+          {supportedLocales.map((supportedLocale) => (
+            <button
+              aria-pressed={locale === supportedLocale}
+              className={locale === supportedLocale ? "active" : ""}
+              key={supportedLocale}
+              onClick={() => setLocale(resolveLocale(supportedLocale))}
+              type="button"
+            >
+              {supportedLocale.toUpperCase()}
+            </button>
+          ))}
+        </nav>
       </header>
 
       <section className="hero-card" aria-labelledby="hero-title">
         <div className="hero-copy">
           <div>
-            <p className="eyebrow">LAVAJET · TICINO</p>
+            <p className="eyebrow">{t("eyebrow")}</p>
             <h1 id="hero-title">
-              {workflow === "MOBILE_WASH" ? "Lavagem Móvel · Melide" : "Buscar e levar · Melide"}
+              {workflow === "MOBILE_WASH" ? t("mobileTitle") : t("pickupTitle")}
             </h1>
             <p className="hero-description">
               {workflow === "MOBILE_WASH"
-                ? "Seu carro limpo, sem sair de casa."
-                : "Recolhemos o carro, lavamos em Melide e devolvemos."}
+                ? t("mobileDescription")
+                : t("pickupDescription")}
             </p>
           </div>
-          <span className="availability"><span aria-hidden="true" /> Disponível</span>
+          <span className="availability"><span aria-hidden="true" /> {t("available")}</span>
         </div>
-        <nav className="quick-links" aria-label="Informações rápidas">
-          <a href="#packages">Ver pacotes <span aria-hidden="true">↘</span></a>
-          <a href="#service-modes">Ver opções <span aria-hidden="true">↘</span></a>
+        <nav className="quick-links" aria-label={t("quickInfo")}>
+          <a href="#packages">{t("packagesLink")} <span aria-hidden="true">↘</span></a>
+          <a href="#service-modes">{t("optionsLink")} <span aria-hidden="true">↘</span></a>
         </nav>
       </section>
 
       <section className="workflow-section" id="prices" aria-labelledby="workflow-heading">
         <div className="workflow-heading">
           <div>
-            <p className="step-kicker">ESCOLHA RÁPIDA</p>
-            <h2 id="workflow-heading">Como está o seu carro?</h2>
+            <p className="step-kicker">{t("quickChoice")}</p>
+            <h2 id="workflow-heading">{t("carCondition")}</h2>
           </div>
-          <span>Valores do pacote · deslocamento à parte</span>
+          <span>{t("priceNote")}</span>
         </div>
         <div className="workflow-grid" id="service-modes">
           <button
@@ -395,15 +468,15 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                   <path d="M7 8h8m-4-4v8m23-3h7m-3.5-3.5v7" />
                 </svg>
               </span>
-              <span className="workflow-badge">NO LOCAL</span>
+              <span className="workflow-badge">{t("localBadge")}</span>
             </span>
-            <span className="workflow-title">Carro levemente sujo · No local</span>
-            <span className="workflow-description">Lavamos no endereço indicado, dentro do raio de atendimento de Melide.</span>
+            <span className="workflow-title">{t("lightCar")}</span>
+            <span className="workflow-description">{t("mobileWorkflowDescription")}</span>
             <span className="workflow-card-bottom">
-              <span>{quickPackages.mobile?.name ?? "Pacote indisponível"}</span>
+              <span>{quickPackages.mobile?.name ?? t("unavailablePackage")}</span>
               <strong>{quickPackages.mobile ? currency.format(quickPackages.mobile.basePriceCents / 100) : "—"}</strong>
             </span>
-            <span className="workflow-selected">{workflow === "MOBILE_WASH" ? "✓ Selecionado" : "Escolher opção →"}</span>
+            <span className="workflow-selected">{workflow === "MOBILE_WASH" ? t("selected") : t("chooseOption")}</span>
           </button>
           <button
             type="button"
@@ -422,20 +495,20 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                   <circle cx="37" cy="13" r="1.7" />
                 </svg>
               </span>
-              <span className="workflow-badge pickup-badge">BUSCAR &amp; LEVAR</span>
+              <span className="workflow-badge pickup-badge">{t("pickupBadge")}</span>
             </span>
-            <span className="workflow-title">Carro bem sujo · Buscar e levar a Melide</span>
-            <span className="workflow-description">Recolhemos o carro, lavamos na base em Melide e devolvemos no seu endereço.</span>
+            <span className="workflow-title">{t("dirtyCar")}</span>
+            <span className="workflow-description">{t("pickupWorkflowDescription")}</span>
             <span className="workflow-card-bottom">
-              <span>{quickPackages.pickup?.name ?? "Pacote indisponível"}</span>
+              <span>{quickPackages.pickup?.name ?? t("unavailablePackage")}</span>
               <strong>{quickPackages.pickup ? currency.format(quickPackages.pickup.basePriceCents / 100) : "—"}</strong>
             </span>
-            <span className="workflow-selected">{workflow === "PICKUP_WASH_RETURN" ? "✓ Selecionado" : "Escolher opção →"}</span>
+            <span className="workflow-selected">{workflow === "PICKUP_WASH_RETURN" ? t("selected") : t("chooseOption")}</span>
           </button>
         </div>
       </section>
 
-      <ol className="stepper" aria-label="Etapas do checkout">
+      <ol className="stepper" aria-label={t("stepperLabel")}>
         {steps.map((label, index) => (
           <li className={index === step ? "step active" : index < step ? "step complete" : "step"} key={label}>
             <span className="step-number">{index < step ? "✓" : index + 1}</span>
@@ -445,23 +518,21 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       </ol>
 
       {error && <p className="alert error" role="alert">{error}</p>}
-      {paymentMessage && <p className="alert success" role="status">{paymentMessage}</p>}
-
       {step === 0 && (
         <form className="checkout-panel" id="checkout-form" onSubmit={continueToEmail}>
           <div className="section-heading">
             <div>
-              <p className="step-kicker">PASSO 1 DE 3</p>
-              <h2>Serviço &amp; Local</h2>
-              <p>Confira o pacote da opção escolhida e informe o endereço.</p>
+              <p className="step-kicker">{t("stepOne")}</p>
+              <h2>{t("serviceAndLocation")}</h2>
+              <p>{t("confirmPackageAddress")}</p>
             </div>
-            <span className="secure-note">Sem cadastro</span>
+            <span className="secure-note">{t("noAccount")}</span>
           </div>
 
           <fieldset className="package-fieldset" id="packages">
-            <legend>Escolha um pacote</legend>
+            <legend>{t("choosePackage")}</legend>
             {packages.length === 0 ? (
-              <p className="empty-state">Pacotes indisponíveis no momento. Tente novamente mais tarde.</p>
+              <p className="empty-state">{t("packagesUnavailable")}</p>
             ) : (
               <div className="package-list">
                 {packages.map((item) => (
@@ -475,7 +546,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                     />
                     <span className="package-content">
                       <span className="package-name">{item.name}</span>
-                      <span className="package-duration">{item.durationMin} min aprox.</span>
+                      <span className="package-duration">{item.durationMin} {t("minutesApprox")}</span>
                     </span>
                     <strong>{currency.format(item.basePriceCents / 100)}</strong>
                   </label>
@@ -484,33 +555,33 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             )}
           </fieldset>
 
-          <label className="field-label" htmlFor="customer-name">Nome <span aria-hidden="true">*</span></label>
+          <label className="field-label" htmlFor="customer-name">{t("name")} <span aria-hidden="true">*</span></label>
           <input
             id="customer-name"
             autoComplete="name"
             maxLength={160}
-            placeholder="Como podemos chamar você?"
+            placeholder={t("namePlaceholder")}
             required
             value={customerName}
             onChange={(event) => setCustomerName(event.target.value)}
           />
 
           <div className="location-heading">
-            <span className="field-label">Endereço do serviço <span aria-hidden="true">*</span></span>
-            <span className="field-hint">Dentro da área de Melide</span>
+            <span className="field-label">{t("serviceAddress")} <span aria-hidden="true">*</span></span>
+            <span className="field-hint">{t("melideArea")}</span>
           </div>
           <button className="location-button" type="button" onClick={useCurrentLocation}>
             <span aria-hidden="true">⌖</span>
-            Usar minha localização atual
+            {t("useCurrentLocation")}
           </button>
           {locationStatus && <p className="location-feedback" role="status">{locationStatus}</p>}
-          <label className="field-label" htmlFor="address">Endereço / busca automática</label>
+          <label className="field-label" htmlFor="address">{t("addressSearch")}</label>
           <div className="address-search">
             <input
               id="address"
               autoComplete="street-address"
               maxLength={240}
-              placeholder="Digite o endereço para buscar..."
+              placeholder={t("addressPlaceholder")}
               required
               type="text"
               value={addressLine}
@@ -528,7 +599,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
               }}
             />
             {addressSuggestions.length > 0 && (
-              <ul className="address-suggestions" id="address-suggestions" role="listbox" aria-label="Sugestões de endereço">
+              <ul className="address-suggestions" id="address-suggestions" role="listbox" aria-label={t("addressListLabel")}>
                 {addressSuggestions.map((suggestion) => (
                   <li key={suggestion.id}>
                     <button
@@ -551,16 +622,16 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           </div>
           {suggestionStatus && <p className="location-feedback" role="status">{suggestionStatus}</p>}
           {!selectedPlace && (
-            <p className="selected-address">Selecione um endereço da lista.</p>
+            <p className="selected-address">{t("selectAddress")}</p>
           )}
           <div className="address-fields">
             <div>
-              <label className="field-label" htmlFor="street">Rua / Número</label>
+              <label className="field-label" htmlFor="street">{t("streetNumber")}</label>
               <input
                 id="street"
                 autoComplete="address-line1"
                 maxLength={240}
-                placeholder="Rua e número"
+                placeholder={t("streetPlaceholder")}
                 required
                 value={street}
                 onChange={(event) => {
@@ -571,12 +642,12 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
               />
             </div>
             <div>
-              <label className="field-label" htmlFor="postcode">CEP</label>
+              <label className="field-label" htmlFor="postcode">{t("postalCode")}</label>
               <input
                 id="postcode"
                 autoComplete="postal-code"
                 maxLength={16}
-                placeholder="Ex.: 6815"
+                placeholder={t("postalCodePlaceholder")}
                 value={postcode}
                 onChange={(event) => {
                   setPostcode(event.target.value);
@@ -586,12 +657,12 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
               />
             </div>
             <div>
-              <label className="field-label" htmlFor="city">Cidade</label>
+              <label className="field-label" htmlFor="city">{t("city")}</label>
               <input
                 id="city"
                 autoComplete="address-level2"
                 maxLength={120}
-                placeholder="Cidade"
+                placeholder={t("cityPlaceholder")}
                 value={city}
                 onChange={(event) => {
                   setCity(event.target.value);
@@ -607,7 +678,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             type="submit"
             disabled={!selectedPlace || busy}
           >
-            Continuar <span aria-hidden="true">→</span>
+            {t("continue")} <span aria-hidden="true">→</span>
           </button>
         </form>
       )}
@@ -616,32 +687,32 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         <section className="checkout-panel">
           <div className="section-heading">
             <div>
-              <p className="step-kicker">PASSO 2 DE 3</p>
-              <h2>Receba atualizações</h2>
-              <p>Informe seu e-mail para receber o recibo e o aviso de carro pronto.</p>
+              <p className="step-kicker">{t("stepTwo")}</p>
+              <h2>{t("receiveUpdates")}</h2>
+              <p>{t("emailPrompt")}</p>
             </div>
           </div>
-          <label className="field-label" htmlFor="customer-email">E-mail <span className="optional">(opcional)</span></label>
+          <label className="field-label" htmlFor="customer-email">{t("emailLabel")} <span className="optional">({t("optional")})</span></label>
           <input
             id="customer-email"
             autoComplete="email"
             inputMode="email"
             maxLength={254}
-            placeholder="voce@exemplo.ch"
+            placeholder={t("emailPlaceholder")}
             type="email"
             value={customerEmail}
             onChange={(event) => setCustomerEmail(event.target.value)}
           />
           <div className="button-stack">
             <button className="button primary full-width" disabled={busy} onClick={() => void createBooking(false)} type="button">
-              {busy ? "Calculando seu pedido…" : "Continuar"}
+              {busy ? t("calculating") : t("continue")}
               {!busy && <span aria-hidden="true">→</span>}
             </button>
             <button className="button secondary full-width" disabled={busy} onClick={() => void createBooking(true)} type="button">
-              Pular por agora
+              {t("skipForNow")}
             </button>
           </div>
-          <button className="text-button" onClick={() => setStep(0)} type="button">← Voltar para serviço &amp; local</button>
+          <button className="text-button" onClick={() => setStep(0)} type="button">{t("backToService")}</button>
         </section>
       )}
 
@@ -649,42 +720,56 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         <section className="checkout-panel">
           <div className="section-heading">
             <div>
-              <p className="step-kicker">PASSO 3 DE 3</p>
-              <h2>Revise e escolha como pagar</h2>
-              <p>Pedido {booking.booking.code} · preço calculado pelo servidor.</p>
+              <p className="step-kicker">{t("stepThree")}</p>
+              <h2>{confirmation ? t("confirmationTitle") : t("reviewPayment")}</h2>
+              <p>{t("bookingCode")}: {booking.booking.code} · {t("serverPriced")}.</p>
             </div>
           </div>
+          {confirmation && (
+            <div className="confirmation-card" role="status">
+              <strong>{t("confirmationTitle")}</strong>
+              <span>{t("confirmationId")}: {confirmation.booking.id}</span>
+              <span>{t("currentStatus")}: {confirmation.booking.status === "pending" ? t("pendingStatus") : t("confirmedDemoStatus")}</span>
+              <span>{confirmation.mode === "MOCK_CHECKOUT" ? t("mockPaymentMessage") : t("payOnSiteMessage")}</span>
+            </div>
+          )}
           <dl className="order-summary">
-            <div><dt>Pacote</dt><dd>{selectedPackage?.name ?? "Lavagem móvel"}</dd></div>
-            <div><dt>Atendimento</dt><dd>{workflow === "MOBILE_WASH" ? "Lavagem no local" : "Buscar, lavar em Melide e devolver"}</dd></div>
-            <div><dt>Nome</dt><dd>{customerName}</dd></div>
-            <div><dt>Endereço</dt><dd>{booking.booking.addressLine}{[postcode, city].filter(Boolean).length ? `, ${[postcode, city].filter(Boolean).join(" ")}` : ""}</dd></div>
-            <div><dt>Preço inicial</dt><dd>{currency.format(booking.quote.basePriceCents / 100)}</dd></div>
-            <div><dt>Deslocamento</dt><dd>{currency.format(booking.quote.travelFeeCents / 100)}</dd></div>
-            <div><dt>Distância rodoviária</dt><dd>{booking.quote.distanceKm.toFixed(1)} km</dd></div>
-            <div className="summary-total"><dt>Total</dt><dd>{currency.format(booking.quote.totalCents / 100)}</dd></div>
+            <div><dt>{t("package")}</dt><dd>{selectedPackage?.name ?? t("mobileTitle")}</dd></div>
+            <div><dt>{t("serviceMode")}</dt><dd>{workflow === "MOBILE_WASH" ? t("mobileService") : t("pickupService")}</dd></div>
+            <div><dt>{t("name")}</dt><dd>{customerName}</dd></div>
+            <div><dt>{t("address")}</dt><dd>{booking.booking.addressLine}{[postcode, city].filter(Boolean).length ? `, ${[postcode, city].filter(Boolean).join(" ")}` : ""}</dd></div>
+            <div><dt>{t("startingPrice")}</dt><dd>{currency.format(booking.quote.basePriceCents / 100)}</dd></div>
+            <div><dt>{t("travel")}</dt><dd>{currency.format(booking.quote.travelFeeCents / 100)}</dd></div>
+            <div><dt>{t("roadDistance")}</dt><dd>{booking.quote.distanceKm.toFixed(1)} km</dd></div>
+            <div className="summary-total"><dt>{t("total")}</dt><dd>{currency.format(booking.quote.totalCents / 100)}</dd></div>
           </dl>
-          <div className="payment-note">
-            Apple Pay · TWINT · Visa · Mastercard
-            <span>Checkout PSP ainda não conectado; nenhum pagamento será cobrado nesta demonstração.</span>
-          </div>
-          <div className="button-stack">
-            <button className="button success-button full-width" disabled={busy} onClick={() => void choosePayment("MOCK_CHECKOUT")} type="button">
-              {busy ? "Registrando…" : "Pagar agora"}
+          {!confirmation && (
+            <>
+              <div className="payment-note">
+                {t("pspMethods")}
+                <span>{t("pspUnavailable")}</span>
+              </div>
+              <div className="button-stack">
+                <button className="button success-button full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("MOCK_CHECKOUT")} type="button">
+                  {busy ? t("registering") : t("payNow")}
+                </button>
+                <button className="button secondary full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
+                  {t("payOnSite")}
+                </button>
+              </div>
+            </>
+          )}
+          {!confirmation && (
+            <button className="text-button" onClick={() => { setStep(1); setBooking(null); setConfirmation(null); setConfirmationKey(""); }} type="button">
+              {t("back")}
             </button>
-            <button className="button secondary full-width" disabled={busy} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
-              Confirmar e pagar no local
-            </button>
-          </div>
-          <button className="text-button" onClick={() => { setStep(1); setBooking(null); setPaymentMessage(""); }} type="button">
-            ← Voltar
-          </button>
+          )}
         </section>
       )}
 
       <footer className="page-footer">
-        <span>Lavagem móvel em Melide, Ticino</span>
-        <span>Preço e área confirmados no servidor</span>
+        <span>{t("mobileFooter")}</span>
+        <span>{t("serverFooter")}</span>
       </footer>
     </main>
   );

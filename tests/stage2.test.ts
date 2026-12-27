@@ -30,6 +30,13 @@ import {
 import { deliverBookingNotification } from "../lib/notification-delivery";
 import { secureWebhookSecretEqual } from "../lib/webhook-auth";
 import {
+  assertPersistedQuoteMatches,
+  bookingConfirmationSchema,
+  BookingConfirmationError,
+  getConfirmationDisposition,
+} from "../lib/booking-confirmation";
+import { resolveLocale, translate } from "../lib/i18n";
+import {
   getRateLimitConfiguration,
   getRequestClientAddress,
 } from "../lib/rate-limit";
@@ -317,6 +324,50 @@ describe("Melide server-side domain", () => {
       basePriceCents: 100,
       distanceKm: 30,
     }, { travelBands: [{ upToKm: 25, feeCents: 1 }] })).toThrow();
+  });
+
+  it("makes booking confirmation idempotent and rejects a tampered persisted total", () => {
+    expect(bookingConfirmationSchema.safeParse({
+      mode: "MOCK_CHECKOUT",
+      totalCents: 1,
+    }).success).toBe(false);
+    expect(getConfirmationDisposition(
+      "checkout-confirmation-key",
+      "MOCK_CHECKOUT",
+      "checkout-confirmation-key",
+      "MOCK_CHECKOUT",
+    )).toBe("duplicate");
+    expect(() => getConfirmationDisposition(
+      null,
+      null,
+      "checkout-confirmation-key",
+      "PAY_ON_SITE",
+    )).not.toThrow();
+    expect(() => getConfirmationDisposition(
+      "previous-confirmation-key",
+      "MOCK_CHECKOUT",
+      "new-confirmation-key",
+      "PAY_ON_SITE",
+    )).toThrowError(BookingConfirmationError);
+
+    const validQuote = { basePriceCents: 7_500, travelFeeCents: 500, totalCents: 8_000 };
+    expect(() => assertPersistedQuoteMatches(validQuote, validQuote)).not.toThrow();
+    expect(() => assertPersistedQuoteMatches(
+      { ...validQuote, totalCents: 1 },
+      validQuote,
+    )).toThrowError(expect.objectContaining({ code: "QUOTE_CHANGED" }));
+  });
+
+  it("defaults the interface to Italian and supports switching to German, French, and English", () => {
+    expect(resolveLocale(undefined)).toBe("it");
+    expect(resolveLocale("pt")).toBe("it");
+    expect(resolveLocale("de")).toBe("de");
+    expect(resolveLocale("fr")).toBe("fr");
+    expect(resolveLocale("en")).toBe("en");
+    expect(translate("it", "continue")).toBe("Continua");
+    expect(translate("de", "continue")).toBe("Weiter");
+    expect(translate("fr", "continue")).toBe("Continuer");
+    expect(translate("en", "continue")).toBe("Continue");
   });
 
   it("enforces booking transitions and requires an after photo before completion", () => {

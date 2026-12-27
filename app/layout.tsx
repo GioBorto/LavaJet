@@ -3,13 +3,13 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "LavaJet | Lavagem móvel em Melide",
-  description: "Agende uma lavagem móvel do seu veículo em Melide e região.",
+  title: "LavaJet | Lavaggio auto a Melide",
+  description: "Prenota un lavaggio mobile per la tua auto a Melide e dintorni.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="pt">
+    <html lang="it">
       <body>{children}</body>
     </html>
   );

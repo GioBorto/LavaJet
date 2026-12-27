@@ -92,6 +92,7 @@ model Booking {
   packageId      String                @map("package_id") @db.Uuid
   workflow       WashWorkflow          @default(MOBILE_WASH)
   paymentMode    PaymentMode?          @map("payment_mode")
+  confirmationKey String?              @unique @map("confirmation_key")
   status         BookingStatus         @default(pending)
   scheduledAt    DateTime?             @map("scheduled_at") @db.Timestamptz(6)
   addressLine    String                @map("address_line")

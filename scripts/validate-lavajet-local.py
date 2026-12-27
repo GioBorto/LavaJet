@@ -12,6 +12,7 @@ custody = (ROOT / "foundation/src/domain/custody.ts").read_text()
 schema = (ROOT / "prisma/schema.prisma").read_text()
 migration = (ROOT / "prisma/migrations/0001_init/migration.sql").read_text()
 realtime_migration = (ROOT / "prisma/migrations/0002_bookings_realtime/migration.sql").read_text()
+confirmation_migration = (ROOT / "prisma/migrations/0003_booking_confirmation_key/migration.sql").read_text()
 seed = (ROOT / "prisma/seed.ts").read_text()
 geo = (ROOT / "lib/geo.ts").read_text()
 pricing = (ROOT / "lib/pricing.ts").read_text()
@@ -21,7 +22,10 @@ delivery = (ROOT / "lib/notification-delivery.ts").read_text()
 webhook = (ROOT / "app/api/webhooks/supabase-bookings/route.ts").read_text()
 create_route = (ROOT / "app/api/bookings/route.ts").read_text()
 status_route = (ROOT / "app/api/bookings/[id]/status/route.ts").read_text()
+payment_route = (ROOT / "app/api/bookings/[id]/payment/route.ts").read_text()
 checkout_client = (ROOT / "app/checkout-client.tsx").read_text()
+layout = (ROOT / "app/layout.tsx").read_text()
+i18n = (ROOT / "lib/i18n.ts").read_text()
 test_suite = (ROOT / "tests/stage2.test.ts").read_text()
 env_example = (ROOT / ".env.example").read_text()
 
@@ -123,6 +127,28 @@ checks = {
         and "validateBookingTransition" in status_route
         and "bookingStatusHistory.create" in status_route
     ),
+    "booking confirmation is idempotent and revalidates the persisted quote": (
+        '"Idempotency-Key"' in payment_route
+        and "confirmationKey: idempotencyKey" in payment_route
+        and "getConfirmationDisposition" in payment_route
+        and "assertPersistedQuoteMatches" in payment_route
+        and "confirmationKey String?              @unique" in schema
+        and '"confirmation_key" TEXT' in confirmation_migration
+        and 'CREATE UNIQUE INDEX "bookings_confirmation_key_key"' in confirmation_migration
+        and "bookingConfirmationSchema" in payment_route
+        and "totalCents: 1" in test_suite
+        and "idempotencyKeyConflict" not in payment_route
+        and "idempotent: true" in payment_route
+        and "assertPersistedQuoteMatches" in (ROOT / "lib/booking-confirmation.ts").read_text()
+    ),
+    "Italian is the initial locale and all supported locales are selectable": (
+        '<html lang="it">' in layout
+        and 'useState<Locale>("it")' in checkout_client
+        and "document.documentElement.lang = locale" in checkout_client
+        and all(f'"{locale}"' in i18n for locale in ("it", "de", "fr", "en"))
+        and "resolveLocale(undefined)).toBe" in test_suite
+        and 'translate("fr", "continue")' in test_suite
+    ),
     "webhook uses timing-safe auth and handles both event types": (
         "secureWebhookSecretEqual" in webhook
         and "timingSafeEqual" in (ROOT / "lib/webhook-auth.ts").read_text()
@@ -171,14 +197,14 @@ checks = {
         and "setSelectedPlace({" in (ROOT / "app/checkout-client.tsx").read_text()
         and "coordinates.lat.toFixed" not in (ROOT / "app/checkout-client.tsx").read_text()
         and "providerConnected: false" in (ROOT / "app/api/bookings/[id]/payment/route.ts").read_text()
-        and "PAY_ON_SITE" in (ROOT / "app/api/bookings/[id]/payment/route.ts").read_text()
+        and "PAY_ON_SITE" in (ROOT / "lib/booking-confirmation.ts").read_text()
     ),
     "checkout selects workflow cards and uses backend package prices": (
         all(
-            label in (ROOT / "app/checkout-client.tsx").read_text()
+            label in i18n if label in ("lightCar", "dirtyCar") else label in checkout_client
             for label in (
-                "Carro levemente sujo · No local",
-                "Carro bem sujo · Buscar e levar a Melide",
+                "lightCar",
+                "dirtyCar",
                 "quickPackages.mobile.basePriceCents",
                 "quickPackages.pickup.basePriceCents",
                 'workflow,',
@@ -199,9 +225,9 @@ checks = {
         and 'fetch(`/api/geocode/search?q=${encodeURIComponent(query)}`' in (ROOT / "app/checkout-client.tsx").read_text()
         and "setSelectedPlace({" in (ROOT / "app/checkout-client.tsx").read_text()
         and "setSelectedPlace(null)" in (ROOT / "app/checkout-client.tsx").read_text()
-        and 'htmlFor="street">Rua / Número' in (ROOT / "app/checkout-client.tsx").read_text()
-        and 'htmlFor="postcode">CEP' in (ROOT / "app/checkout-client.tsx").read_text()
-        and 'htmlFor="city">Cidade' in (ROOT / "app/checkout-client.tsx").read_text()
+        and 'htmlFor="street">{t("streetNumber")}' in (ROOT / "app/checkout-client.tsx").read_text()
+        and 'htmlFor="postcode">{t("postalCode")}' in (ROOT / "app/checkout-client.tsx").read_text()
+        and 'htmlFor="city">{t("city")}' in (ROOT / "app/checkout-client.tsx").read_text()
         and "street: suggestion.street" in (ROOT / "app/checkout-client.tsx").read_text()
         and "postcode: suggestion.postcode" in (ROOT / "app/checkout-client.tsx").read_text()
         and "disabled={!selectedPlace || busy}" in (ROOT / "app/checkout-client.tsx").read_text()
@@ -231,6 +257,8 @@ checks = {
         and "customer_name: customer?.name" in (ROOT / "lavador.html").read_text()
         and "on_the_way" in (ROOT / "lavador.html").read_text()
         and "completed_at" not in (ROOT / "lavador.html").read_text()
+        and "function canAdvanceStatus(current, next)" in (ROOT / "lavador.html").read_text()
+        and "if (!booking.after_photo_url)" in (ROOT / "lavador.html").read_text()
     ),
     "bookings are included in Supabase Realtime when available": (
         "supabase_realtime" in realtime_migration
@@ -238,8 +266,8 @@ checks = {
     ),
     "checkout has three steps and responsive mobile styling": (
         all(
-            label in (ROOT / "app/checkout-client.tsx").read_text()
-            for label in ("Serviço & Local", "E-mail (opcional)", "Pagamento", "Pular por agora")
+            label in i18n
+            for label in ("serviceAndLocation", "stepEmail", "stepPayment", "skipForNow")
         )
         and "@media (max-width: 390px)" in (ROOT / "app/globals.css").read_text()
         and '"next":' in (ROOT / "package.json").read_text()
