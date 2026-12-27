@@ -57,11 +57,13 @@ checks = {
         and "Promise.race" in geo
         and "PICKUP_WASH_RETURN" in geo
     ),
-    "booking API geocodes server-side and verifies browser coordinates": (
+    "booking API uses selected coordinates and geocodes fallback addresses server-side": (
         "createServerGeocoder()" in create_route
         and "resolveAddressCoordinates" in create_route
+        and "if (input.selectedPlace)" in create_route
         and "input.lat != null && input.lng != null" in create_route
-        and "haversineDistanceKm(" in create_route
+        and "input.selectedPlace.lat" in create_route
+        and "const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine" in create_route
         and "serviceLocation: serviceCoordinates" in create_route
         and "calculateWorkflowRoadDistance" in create_route
     ),
@@ -156,8 +158,52 @@ checks = {
     "checkout supports reverse geocoding and safe mock payment selection": (
         "navigator.geolocation.getCurrentPosition" in (ROOT / "app/checkout-client.tsx").read_text()
         and 'fetch("/api/geocode/reverse"' in (ROOT / "app/checkout-client.tsx").read_text()
+        and "setStreet(streetAddress)" in (ROOT / "app/checkout-client.tsx").read_text()
+        and "setSelectedPlace({" in (ROOT / "app/checkout-client.tsx").read_text()
+        and "coordinates.lat.toFixed" not in (ROOT / "app/checkout-client.tsx").read_text()
         and "providerConnected: false" in (ROOT / "app/api/bookings/[id]/payment/route.ts").read_text()
         and "PAY_ON_SITE" in (ROOT / "app/api/bookings/[id]/payment/route.ts").read_text()
+    ),
+    "checkout selects workflow cards and uses backend package prices": (
+        all(
+            label in (ROOT / "app/checkout-client.tsx").read_text()
+            for label in (
+                "Carro levemente sujo · No local",
+                "Carro bem sujo · Buscar e levar a Melide",
+                "quickPackages.mobile.basePriceCents",
+                "quickPackages.pickup.basePriceCents",
+                'workflow,',
+            )
+        )
+        and "basePriceCents" in (ROOT / "app/page.tsx").read_text()
+        and "geoConfiguration.base" in create_route
+    ),
+    "checkout has server-side Swiss address autocomplete": (
+        (ROOT / "app/api/geocode/search/route.ts").is_file()
+        and "export async function GET" in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and "searchParams.get(\"q\")" in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and "LavaJetDev/1.0 (contato@lavajet.ch)" in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and "street: street || record.display_name.trim()" in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and "postcode:" in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and "city: city?.trim()" in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and 'countrycodes", "ch"' in (ROOT / "app/api/geocode/search/route.ts").read_text()
+        and 'fetch(`/api/geocode/search?q=${encodeURIComponent(query)}`' in (ROOT / "app/checkout-client.tsx").read_text()
+        and "setSelectedPlace({" in (ROOT / "app/checkout-client.tsx").read_text()
+        and "setSelectedPlace(null)" in (ROOT / "app/checkout-client.tsx").read_text()
+        and 'htmlFor="street">Rua / Número' in (ROOT / "app/checkout-client.tsx").read_text()
+        and 'htmlFor="postcode">CEP' in (ROOT / "app/checkout-client.tsx").read_text()
+        and 'htmlFor="city">Cidade' in (ROOT / "app/checkout-client.tsx").read_text()
+        and "street: suggestion.street" in (ROOT / "app/checkout-client.tsx").read_text()
+        and "postcode: suggestion.postcode" in (ROOT / "app/checkout-client.tsx").read_text()
+        and "disabled={!selectedPlace || busy}" in (ROOT / "app/checkout-client.tsx").read_text()
+        and "300);" in (ROOT / "app/checkout-client.tsx").read_text()
+    ),
+    "booking accepts selected address and coordinates without geocoder lookup": (
+        "selectedPlace: z.object({" in create_route
+        and "serviceCoordinates = {" in create_route
+        and "lat: input.selectedPlace.lat" in create_route
+        and "const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine" in create_route
+        and "postalCode: input.selectedPlace?.postcode" in create_route
     ),
     "checkout has three steps and responsive mobile styling": (
         all(

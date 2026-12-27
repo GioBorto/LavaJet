@@ -9,7 +9,7 @@ export default async function HomePage() {
     packages = await prisma.servicePackage.findMany({
       where: { active: true },
       orderBy: { basePriceCents: "asc" },
-      select: { id: true, name: true, basePriceCents: true, durationMin: true },
+      select: { id: true, slug: true, name: true, basePriceCents: true, durationMin: true },
     });
   } catch {
     console.error("Active service packages could not be loaded");

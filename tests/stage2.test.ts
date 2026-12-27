@@ -1,9 +1,11 @@
 import { BookingEventType, NotificationStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
+import { handleAddressSearch } from "../app/api/geocode/search/route";
 import {
   NominatimGeocoderProvider,
   resolveAddressCoordinates,
   reverseGeocodeCoordinates,
+  searchAddressSuggestions,
 } from "../lib/geocoding";
 import {
   calculateEligibleRoadDistance,
@@ -43,6 +45,74 @@ const emailDetails: BookingEmailDetails = {
 };
 
 describe("Melide server-side domain", () => {
+  it("returns no autocomplete results for queries shorter than three trimmed characters", async () => {
+    let fetchCount = 0;
+    const response = await handleAddressSearch(
+      new Request("https://lavajet.example.invalid/api/geocode/search?q=%20ab%20"),
+      {
+        geocoderUrl: "https://nominatim.example.invalid",
+        fetchImpl: async () => {
+          fetchCount += 1;
+          return Response.json([]);
+        },
+      },
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ results: [] });
+    expect(fetchCount).toBe(0);
+  });
+
+  it("queries the server geocoder and returns sanitized Swiss address suggestions", async () => {
+    let requestUrl: URL | undefined;
+    let requestHeaders: Headers | undefined;
+    const response = await handleAddressSearch(
+      new Request("https://lavajet.example.invalid/api/geocode/search?q=6815%20Melide"),
+      {
+        geocoderUrl: "https://nominatim.example.invalid",
+        fetchImpl: async (input, init) => {
+          requestUrl = new URL(input.toString());
+          requestHeaders = new Headers(init?.headers);
+          return Response.json([
+            {
+              place_id: 123,
+              display_name: "Via Lugano 1, 6815 Melide, Switzerland",
+              lat: "45.953",
+              lon: "8.957",
+              address: {
+                road: "Via Lugano",
+                house_number: "1",
+                postcode: "6815",
+                town: "Melide",
+              },
+            },
+            { place_id: 456, display_name: "<invalid>", lat: "NaN", lon: "8.9" },
+          ]);
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      results: [{
+        id: 123,
+        label: "Via Lugano 1, 6815 Melide, Switzerland",
+        street: "Via Lugano 1",
+        postcode: "6815",
+        city: "Melide",
+        lat: 45.953,
+        lng: 8.957,
+      }],
+    });
+    expect(requestUrl?.pathname).toBe("/search");
+    expect(requestUrl?.searchParams.get("format")).toBe("jsonv2");
+    expect(requestUrl?.searchParams.get("addressdetails")).toBe("1");
+    expect(requestUrl?.searchParams.get("countrycodes")).toBe("ch");
+    expect(requestUrl?.searchParams.get("limit")).toBe("5");
+    expect(requestUrl?.searchParams.get("q")).toBe("6815 Melide");
+    expect(requestHeaders?.get("user-agent"))
+      .toBe("LavaJetDev/1.0 (contato@lavajet.ch)");
+  });
+
   it("uses configurable radius and rejects road routes beyond the configured radius", async () => {
     const config = getGeoConfiguration(() => undefined);
     expect(config.base).toEqual({ lat: 45.953, lng: 8.957 });
@@ -145,6 +215,51 @@ describe("Melide server-side domain", () => {
     expect(requestedUrls[0].searchParams.get("q")).toBe("Via Lugano 1, Melide");
     expect(requestedUrls[0].searchParams.get("countrycodes")).toBe("ch");
     expect(requestedUrls[1].pathname).toBe("/reverse");
+  });
+
+  it("searches Swiss postal codes and addresses with a Ticino-focused viewbox", async () => {
+    let requestedUrl: URL | undefined;
+    const provider = new NominatimGeocoderProvider(
+      "https://geocoder.example.invalid/search",
+      async (input) => {
+        requestedUrl = new URL(input.toString());
+        return Response.json([
+          {
+            lat: "45.953",
+            lon: "8.957",
+            display_name: "Via Lugano 1, Melide",
+            address: {
+              road: "Via Lugano",
+              house_number: "1",
+              postcode: "6815",
+              town: "Melide",
+              country_code: "ch",
+            },
+          },
+          {
+            lat: "45.4642",
+            lon: "9.19",
+            display_name: "Milano, Italy",
+            address: { city: "Milano", country_code: "it" },
+          },
+        ]);
+      },
+    );
+
+    await expect(searchAddressSuggestions("6815 Melide", provider)).resolves.toEqual([
+      {
+        addressLine: "Via Lugano 1",
+        postalCode: "6815",
+        city: "Melide",
+        label: "Via Lugano 1",
+        lat: 45.953,
+        lng: 8.957,
+      },
+    ]);
+    expect(requestedUrl?.searchParams.get("q")).toBe("6815 Melide");
+    expect(requestedUrl?.searchParams.get("countrycodes")).toBe("ch");
+    expect(requestedUrl?.searchParams.get("viewbox")).toBe("8.4,46.3,9.3,45.7");
+    expect(requestedUrl?.searchParams.get("limit")).toBe("5");
   });
 
   it("rejects unresolved addresses and invalid geocoder configuration", async () => {

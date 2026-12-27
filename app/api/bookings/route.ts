@@ -4,7 +4,6 @@ import { authorizeBookingOperator } from "../../../lib/api-security";
 import {
   calculateWorkflowRoadDistance,
   getGeoConfiguration,
-  haversineDistanceKm,
 } from "../../../lib/geo";
 import { createServerGeocoder, resolveAddressCoordinates } from "../../../lib/geocoding";
 import { calculateServerPrice, type TravelBand } from "../../../lib/pricing";
@@ -23,6 +22,14 @@ const createBookingSchema = z.object({
   workflow: z.enum(["MOBILE_WASH", "PICKUP_WASH_RETURN"]).default("MOBILE_WASH"),
   scheduledAt: z.string().datetime({ offset: true }).optional(),
   addressLine: z.string().trim().min(4).max(240),
+  selectedPlace: z.object({
+    label: z.string().trim().min(4).max(240),
+    street: z.string().trim().min(4).max(240),
+    postcode: z.string().trim().max(16),
+    city: z.string().trim().max(120),
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+  }).strict().optional().nullable(),
   lat: z.number().min(-90).max(90).optional().nullable(),
   lng: z.number().min(-180).max(180).optional().nullable(),
   postalCode: z.string().trim().min(3).max(16).optional(),
@@ -35,14 +42,11 @@ const createBookingSchema = z.object({
       path: ["lat"],
     });
   }
-  if (
-    value.workflow === "PICKUP_WASH_RETURN"
-    && !(serverEnv("EXTERNAL_WASH_LAT") && serverEnv("EXTERNAL_WASH_LNG"))
-  ) {
+  if (value.selectedPlace && value.selectedPlace.street !== value.addressLine) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Pickup workflow is not configured",
-      path: ["workflow"],
+      message: "Selected place street must match the service address",
+      path: ["selectedPlace", "street"],
     });
   }
 });
@@ -172,49 +176,34 @@ export async function POST(request: Request): Promise<Response> {
 
   const geoConfiguration = getGeoConfiguration();
   let serviceCoordinates: { lat: number; lng: number };
-  try {
-    serviceCoordinates = await resolveAddressCoordinates({
-      addressLine: input.addressLine,
-      postalCode: input.postalCode,
-      city: input.city,
-      countryCode: "CH",
-    }, createServerGeocoder(), geoConfiguration.providerTimeoutMs);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "NOT_FOUND") {
-      return Response.json({ error: "address_not_found" }, { status: 422 });
+  if (input.selectedPlace) {
+    serviceCoordinates = {
+      lat: input.selectedPlace.lat,
+      lng: input.selectedPlace.lng,
+    };
+  } else if (input.lat != null && input.lng != null) {
+    serviceCoordinates = { lat: input.lat, lng: input.lng };
+  } else {
+    try {
+      serviceCoordinates = await resolveAddressCoordinates({
+        addressLine: input.addressLine,
+        postalCode: input.postalCode,
+        city: input.city,
+        countryCode: "CH",
+      }, createServerGeocoder(), geoConfiguration.providerTimeoutMs);
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "NOT_FOUND") {
+        return Response.json({ error: "address_not_found" }, { status: 422 });
+      }
+      console.error("Server-side address geocoding failed");
+      return Response.json({ error: "address_validation_unavailable" }, { status: 503 });
     }
-    console.error("Server-side address geocoding failed");
-    return Response.json({ error: "address_validation_unavailable" }, { status: 503 });
   }
-  if (input.lat != null && input.lng != null) {
-    const submittedDistanceKm = haversineDistanceKm(
-      serviceCoordinates,
-      { lat: input.lat, lng: input.lng },
-    );
-    if (submittedDistanceKm > 1.5) {
-      return Response.json({ error: "address_location_mismatch" }, { status: 422 });
-    }
-  }
+  const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine;
 
   const externalWashLocation = input.workflow === "PICKUP_WASH_RETURN"
-    ? {
-        lat: Number(serverEnv("EXTERNAL_WASH_LAT")),
-        lng: Number(serverEnv("EXTERNAL_WASH_LNG")),
-      }
+    ? geoConfiguration.base
     : undefined;
-  if (
-    externalWashLocation
-    && (
-      !Number.isFinite(externalWashLocation.lat)
-      || externalWashLocation.lat < -90
-      || externalWashLocation.lat > 90
-      || !Number.isFinite(externalWashLocation.lng)
-      || externalWashLocation.lng < -180
-      || externalWashLocation.lng > 180
-    )
-  ) {
-    return Response.json({ error: "pickup_workflow_not_configured" }, { status: 500 });
-  }
 
   let route: Awaited<ReturnType<typeof calculateWorkflowRoadDistance>>;
   try {
@@ -271,9 +260,9 @@ export async function POST(request: Request): Promise<Response> {
           workflow: input.workflow as WashWorkflow,
           status: BookingStatus.pending,
           scheduledAt,
-          addressLine: input.addressLine,
-          postalCode: input.postalCode ?? null,
-          city: input.city ?? null,
+          addressLine: serviceAddressLine,
+          postalCode: input.selectedPlace?.postcode || input.postalCode || null,
+          city: input.selectedPlace?.city || input.city || null,
           lat: serviceCoordinates.lat,
           lng: serviceCoordinates.lng,
           distanceKm: route.serviceDistanceKm,
