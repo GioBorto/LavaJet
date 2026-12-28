@@ -10,7 +10,7 @@ const testPayload = {
     customer_name: `<img src=x onerror="alert('xss')">`,
     vehicle: "Test vehicle",
     service_name: `<script>alert("service")</script>`,
-    extras: "Interior",
+    extras: "Interior & wax",
     total_price: `<b>99</b>`,
     before_photo_url: `https://photos.example.test/before?caption="<img>"`,
     after_photo_url: "javascript:alert(1)",

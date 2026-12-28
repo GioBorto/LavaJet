@@ -31,3 +31,24 @@ Respostas esperadas: `200` enviado ou evento de conclusão duplicado; `400`
 JSON/payload inválido; `401` segredo ausente/incorreto no header; `405` método
 não permitido; `500` configuração server-side ausente; `502` falha do Resend.
 Os corpos de erro são genéricos e não incluem secrets nem stack traces.
+
+## Validação local
+
+Copie `.env.example` para `.env` e preencha os valores. Use um banco descartável:
+a migração `0001_init` cria a tabela `bookings` e falha onde a do protótipo já existe.
+
+```sh
+npm ci
+npx prisma generate
+npx prisma validate
+npx prisma migrate deploy
+npm run prisma:seed
+npm run typecheck
+npm test
+npm run test:foundation   # requer Deno
+python3 scripts/validate-lavajet-local.py
+npm run build
+```
+
+Os testes de integração só rodam com `TEST_DATABASE_URL` apontando para um banco
+descartável, já migrado e com seed. Eles gravam pedidos nesse banco.

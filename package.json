@@ -5,6 +5,7 @@
     "build": "next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:foundation": "deno test --allow-env foundation/tests/domain.test.ts supabase/functions/notify-booking-done/index_test.ts",
     "prisma:validate": "prisma validate",
     "prisma:seed": "tsx prisma/seed.ts"
   },

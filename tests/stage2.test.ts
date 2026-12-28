@@ -1,6 +1,6 @@
 import { BookingEventType, NotificationStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
-import { handleAddressSearch } from "../app/api/geocode/search/route";
+import { handleAddressSearch } from "../lib/address-search";
 import {
   NominatimGeocoderProvider,
   resolveAddressCoordinates,

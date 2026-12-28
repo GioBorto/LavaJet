@@ -1,1 +1,8 @@
 supabase/.temp/
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+*.tsbuildinfo
+.DS_Store

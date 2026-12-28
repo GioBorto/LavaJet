@@ -123,6 +123,7 @@
     let currentFilter = 'active';
     let soundEnabled = true;
     let highlightedIds = new Set();
+    let knownIds = null;
     let unreadNewCount = 0;
     let audioCtx = null;
     const baseTitle = document.title;
@@ -405,6 +406,9 @@
       }
 
       allBookings = (result.items || []).map(normalizeBooking);
+      // A primeira carga só registra os pedidos existentes; as seguintes avisam dos novos.
+      if (knownIds) allBookings.filter(b => !knownIds.has(b.id)).forEach(showNewOrderAlert);
+      knownIds = new Set([...(knownIds || []), ...allBookings.map(b => b.id)]);
       document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
       updateStats();
       render();

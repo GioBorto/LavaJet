@@ -312,6 +312,11 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       setStep(0);
       return;
     }
+    if (!selectedPlace) {
+      setError(t("chooseAddressError"));
+      setStep(0);
+      return;
+    }
     setBusy(true);
     try {
       const response = await fetch("/api/bookings", {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authorizeBookingOperator } from "../../../../../lib/api-security";
 import { deliverBookingNotification } from "../../../../../lib/notification-delivery";
 import {
+  BookingStateError,
   isBookingStatus,
   validateBookingTransition,
 } from "../../../../../lib/booking-state";
@@ -15,7 +16,7 @@ const statusSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
 }).strict();
 
-type RouteContext = { params: { id: string } | Promise<{ id: string }> };
+type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   const unauthorized = authorizeBookingOperator(request);
@@ -28,7 +29,8 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
   } catch {
     return Response.json({ error: "invalid_status_payload" }, { status: 400 });
   }
-  if (!isBookingStatus(body.status)) {
+  const nextStatus = body.status;
+  if (!isBookingStatus(nextStatus)) {
     return Response.json({ error: "invalid_status" }, { status: 400 });
   }
 
@@ -42,15 +44,18 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
         validateBookingTransition({
           status: current.status,
           afterPhotoUrl: nextAfterPhotoUrl,
-        }, body.status);
-      } catch {
+        }, nextStatus);
+      } catch (error) {
+        if (error instanceof BookingStateError && error.code === "AFTER_PHOTO_REQUIRED") {
+          return { afterPhotoRequired: true as const };
+        }
         return { invalidTransition: true as const };
       }
 
       const write = await transaction.booking.updateMany({
         where: { id, status: current.status },
         data: {
-          status: body.status,
+          status: nextStatus,
           ...(body.afterPhotoUrl ? { afterPhotoUrl: body.afterPhotoUrl } : {}),
         },
       });
@@ -65,12 +70,12 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
         data: {
           bookingId: booking.id,
           fromStatus: current.status,
-          toStatus: body.status,
+          toStatus: nextStatus,
           changedBy: "booking_operator",
           notes: body.notes,
         },
       });
-      const notification = body.status === BookingStatus.done
+      const notification = nextStatus === BookingStatus.done
         ? await transaction.notificationLog.create({
             data: {
               bookingId: booking.id,
@@ -86,6 +91,9 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     if (!updated) {
       return Response.json({ error: "booking_not_found" }, { status: 404 });
+    }
+    if ("afterPhotoRequired" in updated) {
+      return Response.json({ error: "AFTER_PHOTO_REQUIRED" }, { status: 409 });
     }
     if ("invalidTransition" in updated) {
       return Response.json({ error: "invalid_transition" }, { status: 409 });
