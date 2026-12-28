@@ -1,3 +1,4 @@
+import { databaseErrorReason } from "../lib/database-error";
 import { prisma } from "../lib/prisma";
 import CheckoutClient, { type CheckoutPackage } from "./checkout-client";
 
@@ -11,8 +12,8 @@ export default async function HomePage() {
       orderBy: { basePriceCents: "asc" },
       select: { id: true, slug: true, name: true, basePriceCents: true, durationMin: true },
     });
-  } catch {
-    console.error("Active service packages could not be loaded");
+  } catch (error) {
+    console.error("Active service packages could not be loaded:", databaseErrorReason(error));
   }
 
   return <CheckoutClient packages={packages} />;
