@@ -4,3 +4,7 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Declared explicitly because upload deploys do not detect Next.js on their own.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
