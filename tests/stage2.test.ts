@@ -385,20 +385,16 @@ describe("Melide server-side domain", () => {
     expect(translate("en", "continue")).toBe("Continue");
   });
 
-  it("enforces booking transitions and requires an after photo before completion", () => {
+  it("enforces booking transitions and allows completion without an after photo", () => {
     expect(canTransitionBookingStatus("pending", "on_the_way")).toBe(true);
     expect(canTransitionBookingStatus("inspection", "cancelled")).toBe(true);
     expect(canTransitionBookingStatus("done", "cancelled")).toBe(false);
     expect(() => validateBookingTransition(
-      { status: "inspection", afterPhotoUrl: null },
-      "done",
-    )).toThrow("AFTER_PHOTO_REQUIRED");
-    expect(() => validateBookingTransition(
-      { status: "pending", afterPhotoUrl: null },
+      { status: "pending" },
       "done",
     )).toThrow("INVALID_TRANSITION");
     expect(() => validateBookingTransition(
-      { status: "inspection", afterPhotoUrl: "https://photo.example.invalid/a.jpg" },
+      { status: "inspection" },
       "done",
     )).not.toThrow();
   });

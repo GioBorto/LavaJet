@@ -7,7 +7,6 @@ const OPERATOR_SECRET = "integration-operator-secret";
 describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
   let bookings: typeof import("../app/api/bookings/route");
   let payment: typeof import("../app/api/bookings/[id]/payment/route");
-  let photos: typeof import("../app/api/bookings/[id]/photos/route");
   let status: typeof import("../app/api/bookings/[id]/status/route");
   let reverse: typeof import("../app/api/geocode/reverse/route");
   let signPlace: typeof import("../lib/place-signature")["signPlace"];
@@ -59,7 +58,6 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     delete process.env.RESEND_API_KEY;
     bookings = await import("../app/api/bookings/route");
     payment = await import("../app/api/bookings/[id]/payment/route");
-    photos = await import("../app/api/bookings/[id]/photos/route");
     status = await import("../app/api/bookings/[id]/status/route");
     reverse = await import("../app/api/geocode/reverse/route");
     ({ signPlace } = await import("../lib/place-signature"));
@@ -151,7 +149,7 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     }
   });
 
-  it("confirms once and enforces status order and the after photo", async () => {
+  it("confirms once and completes in order without an after photo", async () => {
     const { booking } = await (await create()).json();
     const confirm = () => payment.POST(json("POST", { mode: "PAY_ON_SITE" }, {
       "Content-Type": "application/json",
@@ -169,11 +167,6 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     for (const next of ["on_the_way", "washing", "inspection"]) {
       expect((await move(next)).code).toBe(200);
     }
-    expect(await move("done")).toMatchObject({ code: 409, body: { error: "AFTER_PHOTO_REQUIRED" } });
-    expect((await photos.PATCH(json("PATCH", {
-      kind: "after",
-      url: "https://photo.example.invalid/after.jpg",
-    }, operator), params(booking.id))).status).toBe(200);
     expect(await move("done")).toMatchObject({ code: 200, body: { notificationStatus: "SKIPPED" } });
     expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(5);
   });

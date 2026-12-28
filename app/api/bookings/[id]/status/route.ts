@@ -3,7 +3,6 @@ import { z } from "zod";
 import { authorizeBookingOperator } from "../../../../../lib/api-security";
 import { deliverBookingNotification } from "../../../../../lib/notification-delivery";
 import {
-  BookingStateError,
   isBookingStatus,
   validateBookingTransition,
 } from "../../../../../lib/booking-state";
@@ -39,16 +38,9 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       const current = await transaction.booking.findUnique({ where: { id } });
       if (!current) return null;
 
-      const nextAfterPhotoUrl = body.afterPhotoUrl ?? current.afterPhotoUrl;
       try {
-        validateBookingTransition({
-          status: current.status,
-          afterPhotoUrl: nextAfterPhotoUrl,
-        }, nextStatus);
-      } catch (error) {
-        if (error instanceof BookingStateError && error.code === "AFTER_PHOTO_REQUIRED") {
-          return { afterPhotoRequired: true as const };
-        }
+        validateBookingTransition({ status: current.status }, nextStatus);
+      } catch {
         return { invalidTransition: true as const };
       }
 
@@ -91,9 +83,6 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     if (!updated) {
       return Response.json({ error: "booking_not_found" }, { status: 404 });
-    }
-    if ("afterPhotoRequired" in updated) {
-      return Response.json({ error: "AFTER_PHOTO_REQUIRED" }, { status: 409 });
     }
     if ("invalidTransition" in updated) {
       return Response.json({ error: "invalid_transition" }, { status: 409 });

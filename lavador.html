@@ -362,7 +362,7 @@
                 ${b.before_photo_url ? `<img src="${escapeHtml(b.before_photo_url)}" alt="Antes" />` : ''}
               </div>
               <div class="photo-slot">
-                <label>📷 Foto DEPOIS</label>
+                <label>📷 Foto DEPOIS (opcional)</label>
                 <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${safeId}', 'after', this)" />
                 ${b.after_photo_url ? `<img src="${escapeHtml(b.after_photo_url)}" alt="Depois" />` : ''}
               </div>
@@ -432,9 +432,7 @@
       if (!response.ok) {
         alert(result.error === 'invalid_transition'
           ? 'Transição não permitida; avance os estados na ordem.'
-          : result.error === 'AFTER_PHOTO_REQUIRED'
-            ? 'Envie a foto DEPOIS antes de concluir.'
-            : `Erro ao atualizar pedido: ${result.error || response.statusText}`);
+          : `Erro ao atualizar pedido: ${result.error || response.statusText}`);
         return { ok: false };
       }
       await loadBookings();
@@ -445,10 +443,6 @@
       const booking = allBookings.find(b => b.id === id);
       if (!booking || !canAdvanceStatus(booking.status, status)) {
         alert('Esta transição de status não é permitida. Avance as etapas na ordem indicada.');
-        return;
-      }
-      if (status === 'done' && !booking.after_photo_url) {
-        alert('Envie a foto DEPOIS antes de concluir o pedido.');
         return;
       }
       highlightedIds.delete(id);

@@ -11,11 +11,10 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
 export interface BookingStateSnapshot {
   status: BookingStatus;
-  afterPhotoUrl: string | null;
 }
 
 export class BookingStateError extends Error {
-  constructor(readonly code: "INVALID_STATUS" | "INVALID_TRANSITION" | "AFTER_PHOTO_REQUIRED") {
+  constructor(readonly code: "INVALID_STATUS" | "INVALID_TRANSITION") {
     super(code);
     this.name = "BookingStateError";
   }
@@ -50,8 +49,5 @@ export function validateBookingTransition(
   }
   if (!canTransitionBookingStatus(booking.status, nextStatus)) {
     throw new BookingStateError("INVALID_TRANSITION");
-  }
-  if (nextStatus === "done" && !booking.afterPhotoUrl?.trim()) {
-    throw new BookingStateError("AFTER_PHOTO_REQUIRED");
   }
 }

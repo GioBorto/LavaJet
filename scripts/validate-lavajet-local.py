@@ -106,10 +106,10 @@ checks = {
         and "TRAVEL_BANDS_FEES_CENTS" in env_example
         and "parseTravelBands(\"5,10,25\", \"\", 25)" in test_suite
     ),
-    "booking state is strict and requires after photo": (
+    "booking state is strict and the after photo is optional": (
         'pending: ["on_the_way", "cancelled"]' in booking_state
         and 'inspection: ["done", "cancelled"]' in booking_state
-        and "AFTER_PHOTO_REQUIRED" in booking_state
+        and "PHOTO" not in booking_state
     ),
     "email templates escape interpolated fields and use server-side Resend": (
         "server-only" in email
@@ -261,7 +261,6 @@ checks = {
         and "record.vehicleDescription || record.vehicle_description" in (ROOT / "lavador.html").read_text()
         and "on_the_way" in (ROOT / "lavador.html").read_text()
         and "function canAdvanceStatus(current, next)" in (ROOT / "lavador.html").read_text()
-        and "result.error === 'AFTER_PHOTO_REQUIRED'" in (ROOT / "lavador.html").read_text()
         and "fetch(`/api/bookings/${encodeURIComponent(id)}/status`" in (ROOT / "lavador.html").read_text()
         and "fetch(`/api/bookings/${encodeURIComponent(bookingId)}/photos`" in (ROOT / "lavador.html").read_text()
         and ".from('bookings')" not in (ROOT / "lavador.html").read_text()
