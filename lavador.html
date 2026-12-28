@@ -32,10 +32,12 @@
     .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
     .order-id { font-weight: 700; font-size: 14px; color: #fff; }
     .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
-    .b-en_route { background: #0284c7; color: #fff; }
+    .b-pending { background: #475569; color: #fff; }
+    .b-on_the_way { background: #0284c7; color: #fff; }
     .b-washing { background: #d97706; color: #fff; }
     .b-inspection { background: #7c3aed; color: #fff; }
     .b-done { background: #16a34a; color: #fff; }
+    .b-cancelled { background: #64748b; color: #fff; }
     .info { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin-bottom: 10px; }
     .info strong { color: #f8fafc; }
     .price { font-size: 15px; font-weight: 700; color: #38bdf8; margin-top: 4px; }
@@ -48,8 +50,12 @@
     .act-btn { padding: 8px 4px; font-size: 11px; font-weight: 600; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer; }
     .act-btn.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
     .complete-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .back-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid #475569; background: transparent; color: #cbd5e1; font-weight: 600; font-size: 13px; cursor: pointer; }
     .complete-btn:disabled { opacity: .6; cursor: not-allowed; }
     .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
+    .auth-panel { display: flex; gap: 8px; margin-bottom: 12px; }
+    .auth-panel input { flex: 1; min-width: 0; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; }
+    .auth-panel button { background: #0ea5e9; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -70,10 +76,15 @@
       <span>✕</span>
     </div>
 
+    <form class="auth-panel" id="operatorAuth" onsubmit="authenticateOperator(event)">
+      <input id="operatorSecret" type="password" autocomplete="current-password" placeholder="Segredo de operador configurado no servidor" required />
+      <button type="submit">Conectar</button>
+    </form>
+
     <div class="stats">
       <div class="stat"><strong id="stTotal">0</strong><span>Pedidos</span></div>
       <div class="stat"><strong id="stActive">0</strong><span>Em aberto</span></div>
-      <div class="stat"><strong id="stRevenue">R$ 0</strong><span>Total</span></div>
+      <div class="stat"><strong id="stRevenue">CHF 0</strong><span>Total</span></div>
     </div>
 
     <div class="toolbar">
@@ -81,10 +92,12 @@
       <div class="filters">
         <button class="chip active" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
         <button class="chip" data-filter="all" onclick="setFilter('all', this)">Todos</button>
-        <button class="chip" data-filter="en_route" onclick="setFilter('en_route', this)">A caminho</button>
+        <button class="chip" data-filter="pending" onclick="setFilter('pending', this)">Novos</button>
+        <button class="chip" data-filter="on_the_way" onclick="setFilter('on_the_way', this)">A caminho</button>
         <button class="chip" data-filter="washing" onclick="setFilter('washing', this)">Lavando</button>
         <button class="chip" data-filter="inspection" onclick="setFilter('inspection', this)">Inspeção</button>
         <button class="chip" data-filter="done" onclick="setFilter('done', this)">Concluído</button>
+        <button class="chip" data-filter="cancelled" onclick="setFilter('cancelled', this)">Cancelados</button>
       </div>
     </div>
 
@@ -93,24 +106,51 @@
 
   <script>
     const SUPABASE_URL = 'https://ovoqkfmxaaaccowcsdqq.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_NDxYuF3yJBbQuMIOEV1E8w_sjVxsBSt';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92b3FrZm14YWFhY2Nvd2NzZHFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMDkxOTEsImV4cCI6MjExMzg4NTE5MX0.m9RpCE4Z5ztRK0zmxOzNza7CJzq_9IfhjizjuZghLY0';
     const BUCKET = 'booking-photos';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const OPERATOR_SECRET_KEY = 'lavajet.operator.secret';
 
     const STATUS_LABEL = {
-      en_route: 'A caminho',
+      pending: 'Novo pedido',
+      on_the_way: 'A caminho',
       washing: 'Lavando',
       inspection: 'Inspeção',
-      done: 'Concluído'
+      done: 'Concluído',
+      cancelled: 'Cancelado'
     };
 
     let allBookings = [];
     let currentFilter = 'active';
     let soundEnabled = true;
     let highlightedIds = new Set();
+    let knownIds = null;
     let unreadNewCount = 0;
     let audioCtx = null;
     const baseTitle = document.title;
+    let operatorSecret = sessionStorage.getItem(OPERATOR_SECRET_KEY) || '';
+    document.getElementById('operatorSecret').value = operatorSecret;
+
+    function operatorHeaders(json = false) {
+      return {
+        ...(json ? { 'Content-Type': 'application/json' } : {}),
+        ...(operatorSecret ? { Authorization: `Bearer ${operatorSecret}` } : {})
+      };
+    }
+
+    async function authenticateOperator(event) {
+      event.preventDefault();
+      operatorSecret = document.getElementById('operatorSecret').value.trim();
+      if (!operatorSecret) return;
+      const { error } = await loadBookings();
+      if (!error) {
+        sessionStorage.setItem(OPERATOR_SECRET_KEY, operatorSecret);
+        document.getElementById('operatorAuth').style.display = 'none';
+      } else {
+        operatorSecret = '';
+        sessionStorage.removeItem(OPERATOR_SECRET_KEY);
+      }
+    }
 
     function playAlertSound() {
       if (!soundEnabled) return;
@@ -146,7 +186,7 @@
       unreadNewCount += 1;
       if (booking?.id) highlightedIds.add(booking.id);
       const banner = document.getElementById('alertBanner');
-      const label = booking?.customer_name ? `${booking.customer_name} • R$ ${Number(booking.total_price || 0).toFixed(2)}` : '';
+      const label = booking?.id ? `#${String(booking.id).slice(0, 6).toUpperCase()}` : '';
       document.getElementById('alertText').textContent =
         unreadNewCount === 1
           ? `🔔 Novo pedido recebido! ${label}`
@@ -173,9 +213,10 @@
 
     function updateStats() {
       document.getElementById('stTotal').textContent = allBookings.length;
-      document.getElementById('stActive').textContent = allBookings.filter(b => b.status !== 'done').length;
+      document.getElementById('stActive').textContent = allBookings
+        .filter(b => b.status !== 'done' && b.status !== 'cancelled').length;
       const rev = allBookings.reduce((sum, b) => sum + Number(b.total_price || 0), 0);
-      document.getElementById('stRevenue').textContent = 'R$ ' + rev;
+      document.getElementById('stRevenue').textContent = 'CHF ' + rev.toFixed(2);
     }
 
     async function uploadPhoto(bookingId, kind, file) {
@@ -190,14 +231,12 @@
       if (upErr) throw upErr;
 
       const { data } = db.storage.from(BUCKET).getPublicUrl(path);
-      const col = kind === 'before' ? 'before_photo_url' : 'after_photo_url';
-
-      const { error: dbErr } = await db
-        .from('bookings')
-        .update({ [col]: data.publicUrl })
-        .eq('id', bookingId);
-
-      if (dbErr) throw dbErr;
+      const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/photos`, {
+        method: 'PATCH',
+        headers: operatorHeaders(true),
+        body: JSON.stringify({ kind, url: data.publicUrl })
+      });
+      if (!response.ok) throw new Error('Não foi possível salvar a foto no pedido.');
       return data.publicUrl;
     }
 
@@ -217,30 +256,23 @@
 
     async function completeBooking(bookingId, btnEl) {
       const booking = allBookings.find(b => b.id === bookingId);
+      if (booking?.status !== 'inspection') {
+        alert('Conclua as etapas na ordem: a caminho, lavando e inspeção.');
+        return;
+      }
+      
       const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
       btnEl.disabled = true;
       const oldText = btnEl.textContent;
       btnEl.textContent = 'Concluindo...';
 
-      const { error } = await db
-        .from('bookings')
-        .update({
-          status: 'done',
-          completed_at: new Date().toISOString()
-        })
-        .eq('id', bookingId);
-
       btnEl.disabled = false;
       btnEl.textContent = oldText;
-
-      if (error) {
-        alert('Erro ao concluir pedido: ' + error.message);
-        return;
-      }
+      const result = await updateBookingStatus(bookingId, 'done');
+      if (!result.ok) return;
       alert(customerEmail
         ? `Pedido concluído. E-mail cadastrado para notificação: ${customerEmail}.`
         : 'Pedido concluído sem e-mail cadastrado; nenhuma notificação foi enviada.');
-      await loadBookings();
     }
 
     function escapeHtml(value) {
@@ -253,11 +285,53 @@
       })[char]);
     }
 
+    function normalizeBooking(record) {
+      const customer = Array.isArray(record.customer) ? record.customer[0] : record.customer;
+      const servicePackage = Array.isArray(record.package) ? record.package[0] : record.package;
+      const vehicle = Array.isArray(record.vehicle) ? record.vehicle[0] : record.vehicle;
+      const postalCity = [record.postalCode || record.postal_code, record.city].filter(Boolean).join(' ');
+      return {
+        ...record,
+        customer_name: customer?.name || record.customer_name || 'Cliente',
+        customer_email: customer?.email || record.customer_email || '',
+        vehicle: record.vehicleDescription || record.vehicle_description
+          || [vehicle?.make, vehicle?.model, vehicle?.plate].filter(Boolean).join(' ')
+          || (typeof record.vehicle === 'string' ? record.vehicle : '') || 'Não informado',
+        address: [record.addressLine || record.address_line, postalCity].filter(Boolean).join(', ') || record.address || '—',
+        service_name: servicePackage?.name || record.service_name || 'Serviço',
+        total_price: (record.totalCents ?? record.total_cents) != null
+          ? Number(record.totalCents ?? record.total_cents) / 100
+          : Number(record.total_price || 0),
+        created_at: record.createdAt || record.created_at,
+        before_photo_url: record.beforePhotoUrl || record.before_photo_url,
+        after_photo_url: record.afterPhotoUrl || record.after_photo_url
+      };
+    }
+
+    const PREVIOUS_STATUS = { on_the_way: 'pending', washing: 'on_the_way', inspection: 'washing' };
+
+    async function stepBack(id) {
+      const booking = allBookings.find(b => b.id === id);
+      const previous = PREVIOUS_STATUS[booking?.status];
+      if (!previous) return;
+      if (!confirm(`Voltar este pedido para "${STATUS_LABEL[previous]}"?`)) return;
+      await updateBookingStatus(id, previous);
+    }
+
+    function canAdvanceStatus(current, next) {
+      return ({
+        pending: ['on_the_way'],
+        on_the_way: ['washing'],
+        washing: ['inspection'],
+        inspection: ['done']
+      }[current] || []).includes(next);
+    }
+
     function render() {
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
       const filtered = allBookings.filter(b => {
-        const st = b.status || 'en_route';
-        if (currentFilter === 'active' && st === 'done') return false;
+        const st = b.status || 'pending';
+        if (currentFilter === 'active' && (st === 'done' || st === 'cancelled')) return false;
         if (currentFilter !== 'active' && currentFilter !== 'all' && st !== currentFilter) return false;
         if (!q) return true;
         const hay = [
@@ -273,97 +347,138 @@
 
       document.getElementById('list').innerHTML = filtered.map(b => {
         const dt = new Date(b.created_at).toLocaleString('pt-BR');
-        const st = b.status || 'en_route';
+        const st = b.status || 'pending';
         const isNew = highlightedIds.has(b.id);
         const customerEmail = typeof b.customer_email === 'string' ? b.customer_email.trim() : '';
+        const safeId = escapeHtml(b.id);
         return `
           <div class="card ${isNew ? 'new-order' : ''}">
             <div class="card-top">
-              <span class="order-id">#${b.id.slice(0, 6).toUpperCase()} • ${b.customer_name}</span>
-              <span class="badge b-${st}">${STATUS_LABEL[st] || st}</span>
+              <span class="order-id">#${safeId.slice(0, 6).toUpperCase()} • ${escapeHtml(b.customer_name)}</span>
+              <span class="badge b-${escapeHtml(st)}">${escapeHtml(STATUS_LABEL[st] || st)}</span>
             </div>
             <div class="info">
-              <div><strong>Veículo:</strong> ${b.vehicle}</div>
-              <div><strong>Endereço:</strong> ${b.address}</div>
+              <div><strong>Veículo:</strong> ${escapeHtml(b.vehicle)}</div>
+              <div><strong>Endereço:</strong> ${escapeHtml(b.address)}</div>
               ${customerEmail ? `<div style="font-size:11px; color:#94a3b8;">E-mail: ${escapeHtml(customerEmail)}</div>` : ''}
-              <div><strong>Pacote:</strong> ${b.service_name}${b.extras ? ' + ' + b.extras : ''}</div>
-              <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Recebido em ${dt}</div>
-              <div class="price">R$ ${Number(b.total_price).toFixed(2)}</div>
+              <div><strong>Pacote:</strong> ${escapeHtml(b.service_name)}${b.extras ? ' + ' + escapeHtml(b.extras) : ''}</div>
+              <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Recebido em ${escapeHtml(dt)}</div>
+              <div class="price">CHF ${Number(b.total_price).toFixed(2)}</div>
             </div>
 
             <div class="photos-box">
               <div class="photo-slot">
                 <label>📷 Foto ANTES</label>
-                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${b.id}', 'before', this)" />
-                ${b.before_photo_url ? `<img src="${b.before_photo_url}" alt="Antes" />` : ''}
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${safeId}', 'before', this)" />
+                ${b.before_photo_url ? `<img src="${escapeHtml(b.before_photo_url)}" alt="Antes" />` : ''}
               </div>
               <div class="photo-slot">
-                <label>📷 Foto DEPOIS</label>
-                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${b.id}', 'after', this)" />
-                ${b.after_photo_url ? `<img src="${b.after_photo_url}" alt="Depois" />` : ''}
+                <label>📷 Foto DEPOIS (opcional)</label>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${safeId}', 'after', this)" />
+                ${b.after_photo_url ? `<img src="${escapeHtml(b.after_photo_url)}" alt="Depois" />` : ''}
               </div>
             </div>
 
             <div class="actions">
-              <button class="act-btn ${st === 'en_route' ? 'active' : ''}" onclick="setStatus('${b.id}', 'en_route')">A caminho</button>
-              <button class="act-btn ${st === 'washing' ? 'active' : ''}" onclick="setStatus('${b.id}', 'washing')">Lavando</button>
-              <button class="act-btn ${st === 'inspection' ? 'active' : ''}" onclick="setStatus('${b.id}', 'inspection')">Inspeção</button>
-              <button class="act-btn ${st === 'done' ? 'active' : ''}" onclick="setStatus('${b.id}', 'done')">Concluído</button>
+              <button class="act-btn ${st === 'on_the_way' ? 'active' : ''}" onclick="setStatus('${safeId}', 'on_the_way')">A caminho</button>
+              <button class="act-btn ${st === 'washing' ? 'active' : ''}" onclick="setStatus('${safeId}', 'washing')">Lavando</button>
+              <button class="act-btn ${st === 'inspection' ? 'active' : ''}" onclick="setStatus('${safeId}', 'inspection')">Inspeção</button>
+              <button class="act-btn ${st === 'done' ? 'active' : ''}" onclick="setStatus('${safeId}', 'done')">Concluído</button>
             </div>
 
-            ${st !== 'done' ? `<button class="complete-btn" onclick="completeBooking('${b.id}', this)">✅ Concluir e avisar cliente</button>` : ''}
+            ${PREVIOUS_STATUS[st] ? `<button class="back-btn" onclick="stepBack('${safeId}')">↩ Voltar para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]])}</button>` : ''}
+            ${st !== 'done' && st !== 'cancelled' ? `<button class="complete-btn" onclick="completeBooking('${safeId}', this)">✅ Concluir e avisar cliente</button>` : ''}
           </div>
         `;
       }).join('');
     }
 
     async function loadBookings() {
-      const { data, error } = await db
-        .from('bookings')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${error.message}</div>`;
-        return;
+      if (!operatorSecret) {
+        document.getElementById('list').innerHTML = '<div class="empty">Informe o segredo de operador para carregar os pedidos.</div>';
+        return { error: true };
+      }
+      let response;
+      let result;
+      try {
+        response = await fetch('/api/bookings?page=1&pageSize=100', {
+          headers: operatorHeaders()
+        });
+        result = await response.json().catch(() => ({}));
+      } catch {
+        document.getElementById('list').innerHTML = '<div class="empty">Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.</div>';
+        return { error: true };
+      }
+      if (!response.ok) {
+        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${escapeHtml(result.error || response.statusText)}</div>`;
+        if (response.status === 401) {
+          document.getElementById('operatorAuth').style.display = 'flex';
+        }
+        return { error: true };
       }
 
-      allBookings = data || [];
+      allBookings = (result.items || []).map(normalizeBooking);
+      // A primeira carga só registra os pedidos existentes; as seguintes avisam dos novos.
+      if (knownIds) allBookings.filter(b => !knownIds.has(b.id)).forEach(showNewOrderAlert);
+      knownIds = new Set([...(knownIds || []), ...allBookings.map(b => b.id)]);
       document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
       updateStats();
       render();
+      return { error: false };
+    }
+
+    async function updateBookingStatus(id, status) {
+      let response;
+      let result;
+      try {
+        response = await fetch(`/api/bookings/${encodeURIComponent(id)}/status`, {
+          method: 'PATCH',
+          headers: operatorHeaders(true),
+          body: JSON.stringify({ status })
+        });
+        result = await response.json().catch(() => ({}));
+      } catch {
+        alert('Não foi possível conectar ao servidor. O pedido não foi atualizado.');
+        return { ok: false };
+      }
+      if (!response.ok) {
+        alert(result.error === 'invalid_transition'
+          ? 'Transição não permitida; avance os estados na ordem.'
+          : `Erro ao atualizar pedido: ${result.error || response.statusText}`);
+        return { ok: false };
+      }
+      await loadBookings();
+      return { ok: true, notificationStatus: result.notificationStatus };
     }
 
     async function setStatus(id, status) {
-      highlightedIds.delete(id);
-      const patch = status === 'done' ? { status, completed_at: new Date().toISOString() } : { status };
-      const { error } = await db
-        .from('bookings')
-        .update(patch)
-        .eq('id', id);
-
-      if (error) {
-        alert('Erro ao atualizar status: ' + error.message);
+      const booking = allBookings.find(b => b.id === id);
+      if (!booking || !canAdvanceStatus(booking.status, status)) {
+        alert('Esta transição de status não é permitida. Avance as etapas na ordem indicada.');
         return;
       }
+      highlightedIds.delete(id);
+      await updateBookingStatus(id, status);
+    }
+
+    if (operatorSecret) {
+      loadBookings().then(({ error }) => {
+        if (!error) document.getElementById('operatorAuth').style.display = 'none';
+      });
+    } else {
+      document.getElementById('list').innerHTML = '<div class="empty">Abra o painel em http://localhost:3000/lavador e conecte com o segredo de operador.</div>';
+    }
+    // Em segundo plano consulta a cada 60 s: economiza a cota da hospedagem sem perder o alerta.
+    let lastPoll = Date.now();
+    function pollBookings() {
+      if (!operatorSecret) return;
+      lastPoll = Date.now();
       loadBookings();
     }
-
-    function subscribeRealtime() {
-      db.channel('bookings-live')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, payload => {
-          loadBookings();
-          showNewOrderAlert(payload.new);
-        })
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings' }, () => {
-          loadBookings();
-        })
-        .subscribe();
-    }
-
-    loadBookings();
-    subscribeRealtime();
-    setInterval(loadBookings, 15000);
+    setInterval(() => {
+      if (!document.hidden || Date.now() - lastPoll >= 60000) pollBookings();
+    }, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollBookings(); });
   </script>
 </body>
 </html>

@@ -1,30 +1,36 @@
 type BookingRecord = {
-  status?: string;
-  customer_email?: string | null;
+  booking_id: string;
+  status: "done";
+  customer_email: string;
   customer_name?: string | null;
   vehicle?: string | null;
   service_name?: string | null;
   extras?: string | null;
-  total_price?: number | string | null;
+  total_price?: string | number | null;
   before_photo_url?: string | null;
   after_photo_url?: string | null;
 };
 
-type BookingWebhookPayload = {
+type BookingDonePayload = {
   type?: string;
   table?: string;
-  record?: BookingRecord | null;
-  old_record?: BookingRecord | null;
+  record: BookingRecord;
+  old_record?: { status?: string } | null;
 };
 
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+type HandlerDependencies = {
+  getEnv: (name: string) => string | undefined;
+  fetchImpl: typeof fetch;
+};
+
+function jsonResponse(body: Record<string, unknown>, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json; charset=utf-8" },
   });
 }
 
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
   const entities: Record<string, string> = {
     "&": "&amp;",
     "<": "&lt;",
@@ -35,115 +41,158 @@ function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character]);
 }
 
-function photoHtml(label: string, value: string | null | undefined): string {
-  const photoUrl = value?.trim();
-  if (!photoUrl) return "";
+function safePhotoUrl(value: string | null | undefined): string | undefined {
+  if (!value?.trim()) return undefined;
 
   try {
-    const url = new URL(photoUrl);
-    if (url.protocol !== "https:") return "";
-    const safeUrl = escapeHtml(url.toString());
-    return `<td style="padding:8px;vertical-align:top;"><p style="margin:0 0 8px;font-weight:600;">${label}</p><a href="${safeUrl}"><img src="${safeUrl}" alt="${label}" width="240" style="display:block;max-width:100%;height:auto;border-radius:8px;"></a></td>`;
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.username || url.password) return undefined;
+    return url.toString();
   } catch {
-    return "";
+    return undefined;
   }
 }
 
-Deno.serve(async (request: Request): Promise<Response> => {
+function photoHtml(label: string, value: string | null | undefined): string {
+  const url = safePhotoUrl(value);
+  if (!url) return "";
+  const safeUrl = escapeHtml(url);
+  return `<p>${label}: <a href="${safeUrl}"><img src="${safeUrl}" alt="${label}" width="240"></a></p>`;
+}
+
+export function renderNotificationHtml(record: BookingRecord): string {
+  const name = record.customer_name?.trim() || "Cliente LavaJet";
+  const vehicle = record.vehicle?.trim() || "veículo";
+  const service = record.service_name?.trim() || "serviço";
+  const extras = record.extras?.trim();
+  const total = record.total_price == null ? "" : escapeHtml(record.total_price);
+
+  return `
+    <div>
+      <h1>Serviço concluído</h1>
+      <p>Olá, ${escapeHtml(name)}! Seu serviço LavaJet foi concluído.</p>
+      <p>Veículo: ${escapeHtml(vehicle)}</p>
+      <p>Serviço: ${escapeHtml(service)}</p>
+      ${extras ? `<p>Adicionais: ${escapeHtml(extras)}</p>` : ""}
+      ${total ? `<p>Total: CHF ${total}</p>` : ""}
+      ${photoHtml("Antes", record.before_photo_url)}
+      ${photoHtml("Depois", record.after_photo_url)}
+    </div>`;
+}
+
+function isOptionalText(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === "string";
+}
+
+export function isBookingDonePayload(value: unknown): value is BookingDonePayload {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const payload = value as Record<string, unknown>;
+  if (
+    (payload.type !== undefined && payload.type !== "UPDATE")
+    || (payload.table !== undefined && payload.table !== "bookings")
+    || (payload.old_record !== undefined
+      && payload.old_record !== null
+      && (typeof payload.old_record !== "object" || Array.isArray(payload.old_record)))
+    || typeof payload.record !== "object"
+    || payload.record === null
+    || Array.isArray(payload.record)
+  ) {
+    return false;
+  }
+
+  const record = payload.record as Record<string, unknown>;
+  const validTotal = record.total_price === undefined
+    || record.total_price === null
+    || (typeof record.total_price === "string" && record.total_price.length <= 100)
+    || (typeof record.total_price === "number" && Number.isFinite(record.total_price));
+
+  return typeof record.booking_id === "string"
+    && /^[A-Za-z0-9_-]{1,128}$/.test(record.booking_id)
+    && record.status === "done"
+    && typeof record.customer_email === "string"
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.customer_email)
+    && isOptionalText(record.customer_name)
+    && isOptionalText(record.vehicle)
+    && isOptionalText(record.service_name)
+    && isOptionalText(record.extras)
+    && isOptionalText(record.before_photo_url)
+    && isOptionalText(record.after_photo_url)
+    && validTotal;
+}
+
+export async function handleRequest(
+  request: Request,
+  dependencies: HandlerDependencies,
+): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse({ error: "method_not_allowed" }, 405);
   }
 
-  const webhookSecret = Deno.env.get("DATABASE_WEBHOOK_SECRET");
+  const webhookSecret = dependencies.getEnv("DATABASE_WEBHOOK_SECRET");
   if (!webhookSecret) {
-    console.error("DATABASE_WEBHOOK_SECRET is not configured");
+    console.error("Webhook authentication is not configured");
     return jsonResponse({ error: "webhook_not_configured" }, 500);
   }
   if (request.headers.get("x-webhook-secret") !== webhookSecret) {
     return jsonResponse({ error: "unauthorized" }, 401);
   }
 
-  let payload: BookingWebhookPayload;
+  let payload: unknown;
   try {
-    payload = await request.json() as BookingWebhookPayload;
+    payload = await request.json();
   } catch {
     return jsonResponse({ error: "invalid_json" }, 400);
   }
-
-  const record = payload.record;
-  if (!record || typeof record !== "object") {
-    return jsonResponse({ error: "missing_record" }, 400);
+  if (!isBookingDonePayload(payload)) {
+    return jsonResponse({ error: "invalid_payload" }, 400);
   }
-  if ((payload.type && payload.type !== "UPDATE") || (payload.table && payload.table !== "bookings")) {
-    return jsonResponse({ skipped: true, reason: "unsupported_event" });
-  }
-  if (record.status !== "done" || payload.old_record?.status === "done") {
-    return jsonResponse({ skipped: true, reason: "not_newly_done" });
+  if (payload.old_record?.status === "done") {
+    return jsonResponse({ skipped: "already_done" }, 200);
   }
 
-  const customerEmail = record.customer_email?.trim();
-  if (!customerEmail) {
-    return jsonResponse({ skipped: true, reason: "no_email" });
-  }
-
-  const apiKey = Deno.env.get("RESEND_API_KEY");
-  if (!apiKey) {
-    console.error("RESEND_API_KEY is not configured");
+  const apiKey = dependencies.getEnv("RESEND_API_KEY");
+  const fromEmail = dependencies.getEnv("RESEND_FROM_EMAIL");
+  if (!apiKey || !fromEmail) {
+    console.error("Email notification configuration is incomplete");
     return jsonResponse({ error: "email_service_not_configured" }, 500);
   }
 
-  const customerName = record.customer_name?.trim() || "Cliente LavaJet";
-  const vehicle = record.vehicle?.trim() || "não informado";
-  const serviceName = record.service_name?.trim() || "Serviço LavaJet";
-  const extras = record.extras?.trim();
-  const serviceSummary = extras ? `${serviceName} + ${extras}` : serviceName;
-  const total = record.total_price == null ? "" : `R$ ${escapeHtml(record.total_price)}`;
-  const photos = [
-    photoHtml("Antes", record.before_photo_url),
-    photoHtml("Depois", record.after_photo_url),
-  ].filter(Boolean).join("");
-  const photoSection = photos
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin-top:16px;"><tbody><tr>${photos}</tr></tbody></table>`
-    : "";
-  const html = `
-    <div style="max-width:600px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;color:#0f172a;line-height:1.5;">
-      <h1 style="margin:0 0 16px;color:#0284c7;font-size:22px;">Serviço concluído</h1>
-      <p>Olá, ${escapeHtml(customerName)}! Seu serviço LavaJet foi concluído.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;background:#f8fafc;">
-        <tbody>
-          <tr><td style="padding:8px;font-weight:600;">Veículo</td><td style="padding:8px;">${escapeHtml(vehicle)}</td></tr>
-          <tr><td style="padding:8px;font-weight:600;">Pacote</td><td style="padding:8px;">${escapeHtml(serviceName)}</td></tr>
-          <tr><td style="padding:8px;font-weight:600;">Resumo</td><td style="padding:8px;">${escapeHtml(serviceSummary)}</td></tr>
-          ${total ? `<tr><td style="padding:8px;font-weight:600;">Total</td><td style="padding:8px;">${total}</td></tr>` : ""}
-        </tbody>
-      </table>
-      ${photoSection}
-      <p style="margin-top:20px;">Obrigado por escolher o LavaJet.</p>
-    </div>`;
-
+  const customerName = payload.record.customer_name?.trim() || "Cliente LavaJet";
   try {
-    const response = await fetch("https://api.resend.com/emails", {
+    const response = await dependencies.fetchImpl("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
+        "Idempotency-Key": `booking-done/${payload.record.booking_id}`,
       },
       body: JSON.stringify({
-        from: Deno.env.get("FROM_EMAIL") || "LavaJet <onboarding@resend.dev>",
-        to: [customerEmail],
-        subject: `Seu serviço LavaJet foi concluído, ${customerName}`,
-        html,
+        from: fromEmail,
+        to: [payload.record.customer_email],
+        subject: `Seu serviço LavaJet foi concluído, ${customerName.replace(/[\r\n]/g, " ")}`,
+        html: renderNotificationHtml(payload.record),
       }),
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!response.ok) {
       console.error(`Resend rejected the email request (${response.status})`);
       return jsonResponse({ error: "email_delivery_failed" }, 502);
     }
-  } catch (error) {
-    console.error("Resend request failed", error);
+  } catch {
+    console.error("Resend request failed");
     return jsonResponse({ error: "email_delivery_failed" }, 502);
   }
 
-  return jsonResponse({ sent: true });
-});
+  return jsonResponse({ sent: true }, 200);
+}
+
+if (import.meta.main) {
+  Deno.serve((request) => handleRequest(request, {
+    getEnv: (name) => Deno.env.get(name),
+    fetchImpl: fetch,
+  }));
+}

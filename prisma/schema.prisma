@@ -1,0 +1,165 @@
+generator client {
+  provider      = "prisma-client-js"
+  // Netlify Functions run on Amazon Linux, not on the build machine's system.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum BookingStatus {
+  pending    @map("pending")
+  on_the_way @map("on_the_way")
+  washing    @map("washing")
+  inspection @map("inspection")
+  done       @map("done")
+  cancelled  @map("cancelled")
+}
+
+enum BookingEventType {
+  BOOKING_CREATED
+  BOOKING_DONE
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum WashWorkflow {
+  MOBILE_WASH
+  PICKUP_WASH_RETURN
+}
+
+enum PaymentMode {
+  MOCK_CHECKOUT
+  PAY_ON_SITE
+}
+
+model Customer {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  email     String?   @unique
+  phone     String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  vehicles  Vehicle[]
+  bookings  Booking[]
+
+  @@map("customers")
+}
+
+model Vehicle {
+  id          String   @id @default(uuid()) @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  plate       String   @unique
+  make        String
+  model       String
+  year        Int?
+  vehicleType String   @map("vehicle_type")
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  bookings    Booking[]
+
+  @@index([customerId])
+  @@map("vehicles")
+}
+
+model ServicePackage {
+  id             String    @id @default(uuid()) @db.Uuid
+  slug           String    @unique
+  name           String
+  basePriceCents Int       @map("base_price_cents")
+  durationMin    Int       @map("duration_min")
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  bookings       Booking[]
+
+  @@map("service_packages")
+}
+
+model Booking {
+  id             String                @id @default(uuid()) @db.Uuid
+  code           String                @unique
+  customerId     String                @map("customer_id") @db.Uuid
+  vehicleId      String?               @map("vehicle_id") @db.Uuid
+  packageId      String                @map("package_id") @db.Uuid
+  workflow       WashWorkflow          @default(MOBILE_WASH)
+  paymentMode    PaymentMode?          @map("payment_mode")
+  confirmationKey String?              @unique @map("confirmation_key")
+  status         BookingStatus         @default(pending)
+  scheduledAt    DateTime?             @map("scheduled_at") @db.Timestamptz(6)
+  addressLine    String                @map("address_line")
+  vehicleDescription String?           @map("vehicle_description")
+  postalCode     String?               @map("postal_code")
+  city           String?
+  lat            Float?
+  lng            Float?
+  externalWashLat Float?               @map("external_wash_lat")
+  externalWashLng Float?               @map("external_wash_lng")
+  distanceKm     Decimal?              @map("distance_km") @db.Decimal(8, 2)
+  travelFeeCents Int                   @map("travel_fee_cents")
+  subtotalCents  Int                   @map("subtotal_cents")
+  totalCents     Int                   @map("total_cents")
+  beforePhotoUrl String?               @map("before_photo_url")
+  afterPhotoUrl  String?               @map("after_photo_url")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  customer       Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  vehicle        Vehicle?              @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  package        ServicePackage        @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  statusHistory  BookingStatusHistory[]
+  notifications  NotificationLog[]
+
+  @@index([status, scheduledAt])
+  @@index([customerId, scheduledAt])
+  @@map("bookings")
+}
+
+model BookingStatusHistory {
+  id        String        @id @default(uuid()) @db.Uuid
+  bookingId String        @map("booking_id") @db.Uuid
+  fromStatus BookingStatus? @map("from_status")
+  toStatus  BookingStatus @map("to_status")
+  changedBy String        @map("changed_by")
+  notes     String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_status_history")
+}
+
+model NotificationLog {
+  id                String             @id @default(uuid()) @db.Uuid
+  bookingId         String             @map("booking_id") @db.Uuid
+  eventType         BookingEventType   @map("event_type")
+  recipientEmail    String?            @map("recipient_email")
+  idempotencyKey    String             @unique @map("idempotency_key")
+  status            NotificationStatus @default(PENDING)
+  providerMessageId String?            @map("provider_message_id")
+  errorMessage      String?            @map("error_message")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt            DateTime?          @map("sent_at") @db.Timestamptz(6)
+  booking           Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, eventType])
+  @@map("notification_logs")
+}
+
+model RateLimitBucket {
+  key             String   @id
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  requestCount    Int      @map("request_count")
+
+  @@index([windowStartedAt])
+  @@map("rate_limit_buckets")
+}

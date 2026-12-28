@@ -1,0 +1,614 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  OPERATOR
+  ADMIN
+}
+
+enum VehicleSize {
+  SMALL
+  MEDIUM
+  LARGE
+  EXTRA_LARGE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum WashWorkflow {
+  MOBILE_WASH
+  PICKUP_WASH_RETURN
+}
+
+enum CustodyState {
+  PENDING
+  OPERATOR_EN_ROUTE
+  ARRIVED
+  WASHING
+  PICKUP_SCHEDULED
+  VEHICLE_COLLECTED
+  EXTERNAL_WASH_IN_PROGRESS
+  READY_FOR_RETURN
+  RETURNING
+  ISSUE_REPORTED
+  COMPLETED
+  CANCELLED
+}
+
+enum PickupDeliveryStatus {
+  SCHEDULED
+  COLLECTED
+  RETURNING
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+enum InspectionStage {
+  BEFORE
+  AFTER
+}
+
+enum ChecklistStatus {
+  PENDING
+  DONE
+  SKIPPED
+}
+
+enum BookingPhotoType {
+  BEFORE
+  DURING
+  AFTER
+  DAMAGE
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum PricingRuleKind {
+  SERVICE_BASE
+  VEHICLE_SURCHARGE
+  OUTBOUND_RATE
+  RETURN_RATE
+}
+
+enum PromotionDiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+model User {
+  id               String           @id @default(cuid())
+  authUserId       String?          @unique
+  email            String           @unique
+  role             UserRole         @default(CUSTOMER)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  customer         Customer?
+  employee         Employee?
+  businessAccounts BusinessAccount[] @relation("BusinessOwner")
+  notifications    Notification[]
+  auditLogs        AuditLog[]       @relation("AuditActor")
+
+  @@map("users")
+}
+
+model Customer {
+  id            String         @id @default(cuid())
+  userId        String         @unique
+  fullName      String
+  phone         String?
+  preferredLang String         @default("it")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  user          User           @relation(fields: [userId], references: [id])
+  bookings      Booking[]
+  vehicles      Vehicle[]
+  addresses     Address[]
+  reviews       Review[]
+  subscriptions Subscription[]
+
+  @@map("customers")
+}
+
+model Employee {
+  id              String           @id @default(cuid())
+  userId          String           @unique
+  employeeCode    String?          @unique
+  active          Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  user            User             @relation(fields: [userId], references: [id])
+  bookings        Booking[]        @relation("BookingOperator")
+  pickupDeliveries PickupDelivery[] @relation("DeliveryOperator")
+  inspections     VehicleInspection[] @relation("InspectionActor")
+  custodyEvents   VehicleCustodyEvent[] @relation("CustodyActor")
+  checklists      ServiceChecklist[] @relation("ChecklistActor")
+  shifts          OperatorShift[]
+
+  @@index([active])
+  @@map("employees")
+}
+
+model Vehicle {
+  id             String              @id @default(cuid())
+  customerId     String
+  make           String
+  model          String
+  modelYear      Int?
+  size           VehicleSize
+  licensePlate   String?
+  color          String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  customer       Customer            @relation(fields: [customerId], references: [id])
+  bookings       Booking[]
+  inspections    VehicleInspection[]
+
+  @@index([customerId])
+  @@map("vehicles")
+}
+
+model Address {
+  id                    String           @id @default(cuid())
+  customerId            String?
+  label                 String?
+  street                String
+  city                  String
+  postalCode            String
+  countryCode           String           @default("CH")
+  latitude              Float?
+  longitude             Float?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  customer              Customer?        @relation(fields: [customerId], references: [id])
+  serviceBookings       Booking[]        @relation("BookingServiceAddress")
+  pickupDeliveriesFrom  PickupDelivery[] @relation("DeliveryPickupAddress")
+  pickupDeliveriesTo    PickupDelivery[] @relation("DeliveryReturnAddress")
+
+  @@index([customerId])
+  @@map("addresses")
+}
+
+model Booking {
+  id                       String                 @id @default(cuid())
+  customerId               String
+  businessAccountId        String?
+  vehicleId                String?
+  serviceId                String
+  serviceZoneId            String?
+  serviceAddressId         String
+  operatorId               String?
+  externalWashLocationId   String?
+  promotionId              String?
+  workflow                 WashWorkflow
+  status                   BookingStatus          @default(PENDING)
+  scheduledStart           DateTime
+  scheduledEnd             DateTime
+  roadDistanceKm           Float?
+  cleaningAmountCents      Int
+  vehicleSurchargeCents    Int
+  addOnsAmountCents        Int
+  outboundAmountCents      Int
+  returnAmountCents        Int
+  discountAmountCents      Int
+  totalAmountCents         Int
+  currency                 String                 @default("CHF")
+  customerNotes            String?
+  createdAt                DateTime               @default(now())
+  updatedAt                DateTime               @updatedAt
+  customer                 Customer               @relation(fields: [customerId], references: [id])
+  businessAccount          BusinessAccount?       @relation(fields: [businessAccountId], references: [id])
+  vehicle                  Vehicle?               @relation(fields: [vehicleId], references: [id])
+  service                  Service                @relation(fields: [serviceId], references: [id])
+  serviceZone              ServiceZone?           @relation(fields: [serviceZoneId], references: [id])
+  serviceAddress           Address                @relation("BookingServiceAddress", fields: [serviceAddressId], references: [id])
+  operator                 Employee?              @relation("BookingOperator", fields: [operatorId], references: [id])
+  externalWashLocation     ExternalWashLocation?  @relation(fields: [externalWashLocationId], references: [id])
+  promotion                Promotion?             @relation(fields: [promotionId], references: [id])
+  addOns                   BookingAddon[]
+  payment                  Payment?
+  invoice                  Invoice?
+  pickupDelivery           PickupDelivery?
+  inspections              VehicleInspection[]
+  custodyEvents            VehicleCustodyEvent[]
+  checklists               ServiceChecklist[]
+  photos                   BookingPhoto[]
+  review                   Review?
+  notifications            Notification[]
+  auditLogs                AuditLog[]
+
+  @@index([customerId, scheduledStart])
+  @@index([operatorId, scheduledStart, scheduledEnd])
+  @@index([status, scheduledStart])
+  @@index([serviceZoneId, scheduledStart])
+  @@map("bookings")
+}
+
+model Service {
+  id                String        @id @default(cuid())
+  categoryId        String
+  name              String
+  description       String?
+  durationMinutes   Int
+  active            Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  category          ServiceCategory @relation(fields: [categoryId], references: [id])
+  bookings          Booking[]
+  pricingRules      PricingRule[]
+
+  @@index([categoryId, active])
+  @@map("services")
+}
+
+model ServiceCategory {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  services    Service[]
+
+  @@map("service_categories")
+}
+
+model AddOn {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  priceCents  Int
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  bookings    BookingAddon[]
+
+  @@index([active])
+  @@map("addons")
+}
+
+model BookingAddon {
+  bookingId       String
+  addonId         String
+  quantity        Int       @default(1)
+  unitPriceCents  Int
+  booking         Booking   @relation(fields: [bookingId], references: [id])
+  addon           AddOn     @relation(fields: [addonId], references: [id])
+
+  @@id([bookingId, addonId])
+  @@map("booking_addons")
+}
+
+model ServiceZone {
+  id                  String    @id @default(cuid())
+  name                String
+  centerLatitude      Float?
+  centerLongitude     Float?
+  maxRoadDistanceKm   Float
+  active              Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  bookings            Booking[]
+
+  @@index([active])
+  @@map("service_zones")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  bookingId         String        @unique
+  status            PaymentStatus @default(PENDING)
+  amountCents       Int
+  currency          String        @default("CHF")
+  provider          String?
+  providerReference String?       @unique
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  booking           Booking       @relation(fields: [bookingId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  bookingId      String        @unique
+  status         InvoiceStatus @default(DRAFT)
+  number         String?       @unique
+  amountCents    Int
+  currency       String        @default("CHF")
+  issuedAt       DateTime?
+  dueAt          DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  booking        Booking       @relation(fields: [bookingId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("invoices")
+}
+
+model PickupDelivery {
+  id                String              @id @default(cuid())
+  bookingId         String              @unique
+  operatorId        String?
+  pickupAddressId   String
+  returnAddressId   String
+  status            PickupDeliveryStatus @default(SCHEDULED)
+  scheduledPickup   DateTime
+  scheduledReturn   DateTime
+  actualPickup      DateTime?
+  actualReturn      DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  booking           Booking             @relation(fields: [bookingId], references: [id])
+  operator          Employee?           @relation("DeliveryOperator", fields: [operatorId], references: [id])
+  pickupAddress     Address             @relation("DeliveryPickupAddress", fields: [pickupAddressId], references: [id])
+  returnAddress     Address             @relation("DeliveryReturnAddress", fields: [returnAddressId], references: [id])
+
+  @@index([status, scheduledPickup])
+  @@map("pickup_deliveries")
+}
+
+model VehicleInspection {
+  id                 String          @id @default(cuid())
+  bookingId          String
+  vehicleId          String
+  inspectorEmployeeId String
+  stage              InspectionStage
+  odometerKm         Int?
+  conditionNotes     String?
+  conditionData      Json?
+  inspectedAt        DateTime        @default(now())
+  booking            Booking         @relation(fields: [bookingId], references: [id])
+  vehicle            Vehicle         @relation(fields: [vehicleId], references: [id])
+  inspector          Employee        @relation("InspectionActor", fields: [inspectorEmployeeId], references: [id])
+  photos             BookingPhoto[]
+
+  @@index([bookingId, stage])
+  @@map("vehicle_inspections")
+}
+
+model VehicleCustodyEvent {
+  id           String       @id @default(cuid())
+  bookingId    String
+  actorId      String?
+  workflow     WashWorkflow
+  fromState    CustodyState?
+  toState      CustodyState
+  note         String?
+  occurredAt   DateTime     @default(now())
+  booking      Booking      @relation(fields: [bookingId], references: [id])
+  actor        Employee?    @relation("CustodyActor", fields: [actorId], references: [id])
+
+  @@index([bookingId, occurredAt])
+  @@map("vehicle_custody_events")
+}
+
+model ServiceChecklist {
+  id                String          @id @default(cuid())
+  bookingId         String
+  employeeId        String?
+  itemKey           String
+  label             String
+  status            ChecklistStatus @default(PENDING)
+  note              String?
+  completedAt       DateTime?
+  booking           Booking         @relation(fields: [bookingId], references: [id])
+  employee          Employee?       @relation("ChecklistActor", fields: [employeeId], references: [id])
+
+  @@unique([bookingId, itemKey])
+  @@map("service_checklists")
+}
+
+model BookingPhoto {
+  id             String            @id @default(cuid())
+  bookingId      String
+  inspectionId  String?
+  type           BookingPhotoType
+  storageKey     String
+  caption        String?
+  createdAt      DateTime          @default(now())
+  booking        Booking           @relation(fields: [bookingId], references: [id])
+  inspection     VehicleInspection? @relation(fields: [inspectionId], references: [id])
+
+  @@index([bookingId, type])
+  @@map("booking_photos")
+}
+
+model Review {
+  id          String    @id @default(cuid())
+  bookingId   String    @unique
+  customerId  String
+  rating      Int
+  comment     String?
+  createdAt   DateTime  @default(now())
+  booking     Booking   @relation(fields: [bookingId], references: [id])
+  customer    Customer  @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@map("reviews")
+}
+
+model Subscription {
+  id                       String             @id @default(cuid())
+  customerId               String?
+  businessAccountId        String?
+  status                   SubscriptionStatus @default(TRIALING)
+  planName                 String
+  billingInterval          String
+  amountCents              Int
+  currency                 String             @default("CHF")
+  providerSubscriptionId   String?            @unique
+  currentPeriodStart       DateTime?
+  currentPeriodEnd         DateTime?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  customer                 Customer?          @relation(fields: [customerId], references: [id])
+  businessAccount          BusinessAccount?   @relation(fields: [businessAccountId], references: [id])
+
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model BusinessAccount {
+  id             String         @id @default(cuid())
+  ownerUserId    String
+  legalName      String
+  billingEmail   String?
+  taxIdentifier  String?
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  owner          User           @relation("BusinessOwner", fields: [ownerUserId], references: [id])
+  bookings       Booking[]
+  subscriptions  Subscription[]
+
+  @@index([ownerUserId, active])
+  @@map("business_accounts")
+}
+
+model Notification {
+  id          String              @id @default(cuid())
+  userId      String
+  bookingId   String?
+  channel     NotificationChannel
+  status      NotificationStatus  @default(PENDING)
+  subject     String?
+  body        String
+  sentAt      DateTime?
+  createdAt   DateTime            @default(now())
+  user        User                @relation(fields: [userId], references: [id])
+  booking     Booking?            @relation(fields: [bookingId], references: [id])
+
+  @@index([userId, status, createdAt])
+  @@map("notifications")
+}
+
+model ExternalWashLocation {
+  id             String    @id @default(cuid())
+  name           String
+  address        String
+  latitude       Float?
+  longitude      Float?
+  contactName    String?
+  contactPhone   String?
+  active         Boolean   @default(true)
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  bookings       Booking[]
+
+  @@index([active])
+  @@map("external_wash_locations")
+}
+
+model OperatorShift {
+  id          String    @id @default(cuid())
+  employeeId  String
+  startsAt    DateTime
+  endsAt      DateTime
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId, startsAt, endsAt])
+  @@map("operator_shifts")
+}
+
+model AuditLog {
+  id           String    @id @default(cuid())
+  actorUserId  String?
+  bookingId    String?
+  action       String
+  entityType   String
+  entityId     String
+  metadata     Json?
+  createdAt    DateTime  @default(now())
+  actor        User?     @relation("AuditActor", fields: [actorUserId], references: [id])
+  booking      Booking?  @relation(fields: [bookingId], references: [id])
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
+
+model PricingRule {
+  id                String          @id @default(cuid())
+  serviceId         String?
+  kind              PricingRuleKind
+  vehicleSize       VehicleSize?
+  amountCents       Int
+  activeFrom        DateTime?
+  activeUntil       DateTime?
+  active            Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  service           Service?        @relation(fields: [serviceId], references: [id])
+
+  @@index([serviceId, kind, vehicleSize, active])
+  @@map("pricing_rules")
+}
+
+model Promotion {
+  id                String               @id @default(cuid())
+  code              String               @unique
+  discountType      PromotionDiscountType
+  discountValue     Int
+  startsAt          DateTime?
+  endsAt            DateTime?
+  maxRedemptions    Int?
+  active            Boolean              @default(true)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  bookings          Booking[]
+
+  @@index([active, startsAt, endsAt])
+  @@map("promotions")
+}
