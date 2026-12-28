@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // Opt-in: needs a disposable, migrated and seeded database. It never falls back to DATABASE_URL.
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -9,6 +9,8 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
   let payment: typeof import("../app/api/bookings/[id]/payment/route");
   let photos: typeof import("../app/api/bookings/[id]/photos/route");
   let status: typeof import("../app/api/bookings/[id]/status/route");
+  let reverse: typeof import("../app/api/geocode/reverse/route");
+  let signPlace: typeof import("../lib/place-signature")["signPlace"];
   let prisma: typeof import("../lib/prisma")["prisma"];
   let packageId: string;
 
@@ -17,7 +19,15 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
   const json = (method: string, body: unknown, headers: Record<string, string>) =>
     new Request("http://localhost/api", { method, headers, body: JSON.stringify(body) });
 
-  function create(overrides: Record<string, unknown> = {}, place: Record<string, unknown> = {}) {
+  // `located` is what the server geocoded and signed; `tampered` is changed afterwards by the client.
+  function create(
+    overrides: Record<string, unknown> = {},
+    located: { lat?: number; lng?: number } = {},
+    tampered: Record<string, unknown> = {},
+  ) {
+    const place = {
+      street: "Via Lugano 1", postcode: "6815", city: "Melide", lat: 45.953, lng: 8.957, ...located,
+    };
     return bookings.POST(json("POST", {
       customerName: "Cliente Test",
       customerEmail: null,
@@ -25,12 +35,9 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
       addressLine: "Via Lugano 1",
       selectedPlace: {
         label: "Via Lugano 1, 6815 Melide",
-        street: "Via Lugano 1",
-        postcode: "6815",
-        city: "Melide",
-        lat: 45.953,
-        lng: 8.957,
         ...place,
+        signature: signPlace(place),
+        ...tampered,
       },
       packageId,
       workflow: "MOBILE_WASH",
@@ -54,6 +61,8 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     payment = await import("../app/api/bookings/[id]/payment/route");
     photos = await import("../app/api/bookings/[id]/photos/route");
     status = await import("../app/api/bookings/[id]/status/route");
+    reverse = await import("../app/api/geocode/reverse/route");
+    ({ signPlace } = await import("../lib/place-signature"));
     ({ prisma } = await import("../lib/prisma"));
     packageId = (await prisma.servicePackage.findUniqueOrThrow({ where: { slug: "completa" } })).id;
   });
@@ -93,6 +102,42 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     const outside = await create({}, { lat: 47.3769, lng: 8.5417 });
     expect(outside.status).toBe(422);
     expect(await outside.json()).toEqual({ error: "out_of_service_area" });
+  });
+
+  it("rejects coordinates that the server did not issue for that address", async () => {
+    const before = await prisma.booking.count();
+    const zurichStreet = { street: "Bahnhofstrasse 1", postcode: "8001", city: "Zürich" };
+    const swapped = await create({ addressLine: "Bahnhofstrasse 1" }, {}, zurichStreet);
+    expect(swapped.status).toBe(422);
+    expect(await swapped.json()).toEqual({ error: "address_location_mismatch" });
+    expect((await create({}, { lat: 46.025 }, { lat: 45.953 })).status).toBe(422);
+    expect((await create({}, {}, { signature: undefined })).status).toBe(400);
+    expect((await create({ selectedPlace: null, lat: 45.953, lng: 8.957 })).status).toBe(400);
+    expect(await prisma.booking.count()).toBe(before);
+  });
+
+  it("ignores an unsigned city or postal code sent next to a signed place", async () => {
+    const response = await create({ postalCode: "8001", city: "Zürich" });
+    expect((await response.json()).booking).toMatchObject({ postalCode: "6815", city: "Melide" });
+  });
+
+  it("accepts the address and signature returned for a GPS position", async () => {
+    const gps = { lat: 45.9531234567, lng: 8.9571234567 };
+    vi.stubGlobal("fetch", async () => Response.json({
+      address: { road: "Via Cantonale", house_number: "2", town: "Melide" },
+    }));
+    let located: { address: { addressLine: string; postalCode?: string; city?: string }; signature: string };
+    try {
+      located = await (await reverse.POST(json("POST", gps, {}))).json();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const street = located.address.addressLine;
+    const response = await create({ addressLine: street }, {}, {
+      ...gps, street, postcode: located.address.postalCode ?? "", city: located.address.city ?? "",
+      signature: located.signature,
+    });
+    expect(response.status).toBe(201);
   });
 
   it("names the misconfiguration when the bands do not cover the radius", async () => {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { signPlace } from "./place-signature";
 
 const querySchema = z.string().max(200);
 const defaultGeocoderUrl = "https://nominatim.openstreetmap.org";
@@ -12,6 +13,7 @@ interface GeocoderResult {
   city: string;
   lat: number;
   lng: number;
+  signature: string;
 }
 
 interface SearchDependencies {
@@ -110,14 +112,18 @@ export async function handleAddressSearch(
         address.village,
         address.municipality,
       ].find((value): value is string => typeof value === "string" && value.trim().length > 0);
-      return [{
-        id: record.place_id,
-        label: record.display_name.trim(),
+      const place = {
         street: street || record.display_name.trim(),
         postcode: typeof address.postcode === "string" ? address.postcode.trim() : "",
         city: city?.trim() ?? "",
         lat,
         lng,
+      };
+      return [{
+        id: record.place_id,
+        label: record.display_name.trim(),
+        ...place,
+        signature: signPlace(place),
       }];
     });
     return Response.json({ results: results.slice(0, 5) });

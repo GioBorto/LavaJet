@@ -11,6 +11,7 @@ import {
   parseTravelBands,
   PricingConfigurationError,
 } from "../../../lib/pricing";
+import { isPlaceSignatureValid } from "../../../lib/place-signature";
 import { prisma } from "../../../lib/prisma";
 import { deliverBookingNotification } from "../../../lib/notification-delivery";
 import {
@@ -34,19 +35,11 @@ const createBookingSchema = z.object({
     city: z.string().trim().max(120),
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
+    signature: z.string().regex(/^[0-9a-f]{64}$/),
   }).strict().optional().nullable(),
-  lat: z.number().min(-90).max(90).optional().nullable(),
-  lng: z.number().min(-180).max(180).optional().nullable(),
   postalCode: z.string().trim().min(3).max(16).optional(),
   city: z.string().trim().min(2).max(120).optional(),
 }).strict().superRefine((value, context) => {
-  if ((value.lat == null) !== (value.lng == null)) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Coordinates must include both latitude and longitude",
-      path: ["lat"],
-    });
-  }
   if (value.selectedPlace && value.selectedPlace.street !== value.addressLine) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
@@ -166,12 +159,13 @@ export async function POST(request: Request): Promise<Response> {
   const geoConfiguration = getGeoConfiguration();
   let serviceCoordinates: { lat: number; lng: number };
   if (input.selectedPlace) {
+    if (!isPlaceSignatureValid(input.selectedPlace, input.selectedPlace.signature)) {
+      return Response.json({ error: "address_location_mismatch" }, { status: 422 });
+    }
     serviceCoordinates = {
       lat: input.selectedPlace.lat,
       lng: input.selectedPlace.lng,
     };
-  } else if (input.lat != null && input.lng != null) {
-    serviceCoordinates = { lat: input.lat, lng: input.lng };
   } else {
     try {
       serviceCoordinates = await resolveAddressCoordinates({
@@ -189,6 +183,9 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
   const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine;
+  // Only signed fields may accompany signed coordinates.
+  const servicePostalCode = input.selectedPlace ? input.selectedPlace.postcode : input.postalCode;
+  const serviceCity = input.selectedPlace ? input.selectedPlace.city : input.city;
 
   const externalWashLocation = input.workflow === "PICKUP_WASH_RETURN"
     ? geoConfiguration.base
@@ -260,8 +257,8 @@ export async function POST(request: Request): Promise<Response> {
           scheduledAt,
           addressLine: serviceAddressLine,
           vehicleDescription: input.vehicleDescription?.trim() || null,
-          postalCode: input.selectedPlace?.postcode || input.postalCode || null,
-          city: input.selectedPlace?.city || input.city || null,
+          postalCode: servicePostalCode || null,
+          city: serviceCity || null,
           lat: serviceCoordinates.lat,
           lng: serviceCoordinates.lng,
           distanceKm: route.serviceDistanceKm,

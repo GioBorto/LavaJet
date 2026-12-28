@@ -1,6 +1,7 @@
 import { BookingEventType, NotificationStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { handleAddressSearch } from "../lib/address-search";
+import { isPlaceSignatureValid, signPlace } from "../lib/place-signature";
 import {
   NominatimGeocoderProvider,
   resolveAddressCoordinates,
@@ -40,6 +41,8 @@ import {
   getRateLimitConfiguration,
   getRequestClientAddress,
 } from "../lib/rate-limit";
+
+process.env.BOOKING_RATE_LIMIT_HMAC_SECRET ??= "unit-test-hmac-secret-0123456789-abcdef";
 
 const emailDetails: BookingEmailDetails = {
   bookingId: "booking-1",
@@ -112,6 +115,7 @@ describe("Melide server-side domain", () => {
         city: "Melide",
         lat: 45.953,
         lng: 8.957,
+        signature: expect.stringMatching(/^[0-9a-f]{64}$/),
       }],
     });
     expect(requestUrl?.pathname).toBe("/search");
@@ -122,6 +126,17 @@ describe("Melide server-side domain", () => {
     expect(requestUrl?.searchParams.get("q")).toBe("6815 Melide");
     expect(requestHeaders?.get("user-agent"))
       .toBe("LavaJetDev/1.0 (contato@lavajet.ch)");
+  });
+
+  it("invalidates a place signature when any address or coordinate field changes", () => {
+    const place = { street: "Via Lugano 1", postcode: "6815", city: "Melide", lat: 45.953, lng: 8.957 };
+    const signature = signPlace(place);
+    expect(isPlaceSignatureValid(place, signature)).toBe(true);
+    for (const change of [
+      { street: "Bahnhofstrasse 1" }, { postcode: "8001" }, { city: "Zürich" }, { lat: 46 }, { lng: 9 },
+    ]) {
+      expect(isPlaceSignatureValid({ ...place, ...change }, signature)).toBe(false);
+    }
   });
 
   it("uses configurable radius and rejects road routes beyond the configured radius", async () => {

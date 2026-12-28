@@ -67,7 +67,7 @@ checks = {
         "createServerGeocoder()" in create_route
         and "resolveAddressCoordinates" in create_route
         and "if (input.selectedPlace)" in create_route
-        and "input.lat != null && input.lng != null" in create_route
+        and "isPlaceSignatureValid(input.selectedPlace" in create_route
         and "input.selectedPlace.lat" in create_route
         and "const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine" in create_route
         and "serviceLocation: serviceCoordinates" in create_route
@@ -249,7 +249,7 @@ checks = {
         and "serviceCoordinates = {" in create_route
         and "lat: input.selectedPlace.lat" in create_route
         and "const serviceAddressLine = input.selectedPlace?.street ?? input.addressLine" in create_route
-        and "postalCode: input.selectedPlace?.postcode" in create_route
+        and "postalCode: servicePostalCode" in create_route
     ),
     "lavador uses authenticated same-origin booking APIs and maps Prisma fields": (
         "fetch('/api/bookings?page=1&pageSize=100'" in (ROOT / "lavador.html").read_text()

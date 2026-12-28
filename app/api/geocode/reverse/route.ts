@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createServerGeocoder, reverseGeocodeCoordinates } from "../../../../lib/geocoding";
 import { getGeoConfiguration } from "../../../../lib/geo";
+import { signPlace } from "../../../../lib/place-signature";
 
 const coordinatesSchema = z.object({
   lat: z.number().min(-90).max(90),
@@ -21,7 +22,13 @@ export async function POST(request: Request): Promise<Response> {
       createServerGeocoder(),
       getGeoConfiguration().providerTimeoutMs,
     );
-    return Response.json({ address });
+    const signature = signPlace({
+      street: address.addressLine,
+      postcode: address.postalCode ?? "",
+      city: address.city ?? "",
+      ...coordinates,
+    });
+    return Response.json({ address, signature });
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "NOT_FOUND") {
       return Response.json({ error: "address_not_found" }, { status: 422 });

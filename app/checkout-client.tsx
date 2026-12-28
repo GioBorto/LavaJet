@@ -27,6 +27,7 @@ interface SelectedPlace extends Coordinates {
   street: string;
   postcode: string;
   city: string;
+  signature: string;
 }
 
 type WashWorkflow = "MOBILE_WASH" | "PICKUP_WASH_RETURN";
@@ -39,6 +40,7 @@ interface AddressSuggestion {
   city: string;
   lat: number;
   lng: number;
+  signature: string;
 }
 
 interface CreatedBooking {
@@ -206,6 +208,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       city: suggestion.city,
       lat: suggestion.lat,
       lng: suggestion.lng,
+      signature: suggestion.signature,
     });
     setAddressSuggestions([]);
     setSuggestionStatus("");
@@ -237,8 +240,9 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         });
         const result = await response.json() as {
           address?: { addressLine?: string; postalCode?: string; city?: string };
+          signature?: string;
         };
-        if (!response.ok || !result.address?.addressLine) {
+        if (!response.ok || !result.address?.addressLine || !result.signature) {
           throw new Error("reverse_geocoding_failed");
         }
         const streetAddress = result.address.addressLine;
@@ -258,6 +262,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           street: streetAddress,
           postcode,
           city: addressCity,
+          signature: result.signature,
         });
         const formattedAddress = [
           streetAddress,
