@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Netlify Functions run on Amazon Linux, not on the build machine's system.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

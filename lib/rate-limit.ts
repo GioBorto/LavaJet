@@ -42,6 +42,9 @@ export function getRateLimitConfiguration(
 }
 
 export function getRequestClientAddress(request: Request): string | null {
+  // Netlify overwrites this header, while x-real-ip could be forged by the client there.
+  const netlifyIp = request.headers.get("x-nf-client-connection-ip")?.trim();
+  if (netlifyIp && isIP(netlifyIp)) return netlifyIp;
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp && isIP(realIp)) return realIp;
   const forwardedFor = request.headers.get("x-forwarded-for");

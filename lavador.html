@@ -468,7 +468,17 @@
     } else {
       document.getElementById('list').innerHTML = '<div class="empty">Abra o painel em http://localhost:3000/lavador e conecte com o segredo de operador.</div>';
     }
-    setInterval(() => { if (operatorSecret) loadBookings(); }, 15000);
+    // Em segundo plano consulta a cada 60 s: economiza a cota da hospedagem sem perder o alerta.
+    let lastPoll = Date.now();
+    function pollBookings() {
+      if (!operatorSecret) return;
+      lastPoll = Date.now();
+      loadBookings();
+    }
+    setInterval(() => {
+      if (!document.hidden || Date.now() - lastPoll >= 60000) pollBookings();
+    }, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollBookings(); });
   </script>
 </body>
 </html>

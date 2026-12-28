@@ -1,10 +1,11 @@
 import type { ServerPriceQuote } from "./pricing";
 import { z } from "zod";
 
+// MOCK_CHECKOUT only survives in the type to read bookings created before it was removed.
 export type ConfirmationMode = "MOCK_CHECKOUT" | "PAY_ON_SITE";
 
 export const bookingConfirmationSchema = z.object({
-  mode: z.enum(["MOCK_CHECKOUT", "PAY_ON_SITE"]),
+  mode: z.literal("PAY_ON_SITE"),
 }).strict();
 
 export class BookingConfirmationError extends Error {

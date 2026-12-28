@@ -65,7 +65,7 @@ interface ConfirmationResult {
     subtotalCents: number;
     distanceKm: number | string | null;
   };
-  mode: "MOCK_CHECKOUT" | "PAY_ON_SITE";
+  mode: "PAY_ON_SITE";
   idempotent: boolean;
 }
 
@@ -355,7 +355,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     }
   }
 
-  async function choosePayment(mode: "MOCK_CHECKOUT" | "PAY_ON_SITE") {
+  async function choosePayment(mode: "PAY_ON_SITE") {
     if (!booking) return;
     setBusy(true);
     setError("");
@@ -753,7 +753,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
               <strong>{t("confirmationTitle")}</strong>
               <span>{t("confirmationId")}: {confirmation.booking.id}</span>
               <span>{t("currentStatus")}: {confirmation.booking.status === "pending" ? t("pendingStatus") : t("confirmedDemoStatus")}</span>
-              <span>{confirmation.mode === "MOCK_CHECKOUT" ? t("mockPaymentMessage") : t("payOnSiteMessage")}</span>
+              <span>{t("payOnSiteMessage")}</span>
             </div>
           )}
           <dl className="order-summary">
@@ -773,11 +773,8 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                 <span>{t("pspUnavailable")}</span>
               </div>
               <div className="button-stack">
-                <button className="button success-button full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("MOCK_CHECKOUT")} type="button">
-                  {busy ? t("registering") : t("payNow")}
-                </button>
-                <button className="button secondary full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
-                  {t("payOnSite")}
+                <button className="button success-button full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
+                  {busy ? t("registering") : t("payOnSite")}
                 </button>
               </div>
             </>

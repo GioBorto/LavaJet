@@ -52,3 +52,22 @@ npm run build
 
 Os testes de integração só rodam com `TEST_DATABASE_URL` apontando para um banco
 descartável, já migrado e com seed. Eles gravam pedidos nesse banco.
+
+## Publicação na Netlify
+
+O `netlify.toml` já define o build. Cadastre em *Site configuration → Environment
+variables*, com escopo que inclua **Functions**. Nunca use o prefixo `NEXT_PUBLIC_`.
+
+| Variável | Valor |
+|---|---|
+| `DATABASE_URL` | Supabase, *Transaction pooler* (porta 6543), com `?pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL` | Supabase, *Session pooler* (porta 5432) |
+| `BOOKING_API_SECRET` | Senha do painel `/lavador`: `openssl rand -hex 32` |
+| `BOOKING_RATE_LIMIT_HMAC_SECRET` | Outro valor: `openssl rand -hex 32` |
+| `MAX_SERVICE_RADIUS_KM` | `25` |
+| `TRAVEL_BANDS_KM` | `5,10,15,20,25` |
+| `TRAVEL_BANDS_FEES_CENTS` | `0,500,1000,1500,2000` |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Opcionais: sem elas, o pedido funciona e o e-mail não sai |
+
+As migrações não rodam no deploy. Execute `npx prisma migrate deploy` antes de
+publicar uma versão que altere o banco.

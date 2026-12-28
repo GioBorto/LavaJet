@@ -343,9 +343,11 @@ describe("Melide server-side domain", () => {
 
   it("makes booking confirmation idempotent and rejects a tampered persisted total", () => {
     expect(bookingConfirmationSchema.safeParse({
-      mode: "MOCK_CHECKOUT",
+      mode: "PAY_ON_SITE",
       totalCents: 1,
     }).success).toBe(false);
+    expect(bookingConfirmationSchema.safeParse({ mode: "PAY_ON_SITE" }).success).toBe(true);
+    expect(bookingConfirmationSchema.safeParse({ mode: "MOCK_CHECKOUT" }).success).toBe(false);
     expect(getConfirmationDisposition(
       "checkout-confirmation-key",
       "MOCK_CHECKOUT",
@@ -433,6 +435,9 @@ describe("Melide server-side domain", () => {
     expect(getRequestClientAddress(new Request("http://localhost", {
       headers: { "x-real-ip": "192.0.2.1", "x-forwarded-for": "198.51.100.2" },
     }))).toBe("192.0.2.1");
+    expect(getRequestClientAddress(new Request("http://localhost", {
+      headers: { "x-nf-client-connection-ip": "192.0.2.7", "x-real-ip": "192.0.2.1" },
+    }))).toBe("192.0.2.7");
     expect(getRequestClientAddress(new Request("http://localhost"))).toBeNull();
     expect(() => getRateLimitConfiguration((name) => ({
       BOOKING_RATE_LIMIT_MAX: "0",
