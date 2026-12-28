@@ -30,7 +30,8 @@
     .step.done { background: #0ea5e9; color: #fff; font-weight: 600; }
     .check-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; font-size: 14px; }
     .ba-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .ba-box { height: 96px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #fff; }
+    .ba-box { height: 96px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #fff; position: relative; overflow: hidden; }
+    .ba-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .stars { display: flex; gap: 8px; font-size: 28px; cursor: pointer; justify-content: center; }
     textarea { width: 100%; border-radius: 10px; border: 1px solid #cbd5e1; padding: 10px; font-size: 13px; resize: none; }
     .tabs { display: flex; border-top: 1px solid #e2e8f0; background: #fff; }
@@ -123,8 +124,8 @@
       <div class="card">
         <strong style="font-size:14px;" id="baTitle">Fotos Antes e Depois</strong>
         <div class="ba-grid" style="margin-top:8px;">
-          <div class="ba-box" style="background:#64748b;" id="beforeBox">ANTES</div>
-          <div class="ba-box" style="background:#0284c7;" id="afterBox">DEPOIS</div>
+          <div class="ba-box" style="background:#64748b;" id="beforeBox"><span id="beforeLabel">ANTES</span><img id="beforePhoto" alt="" hidden /></div>
+          <div class="ba-box" style="background:#0284c7;" id="afterBox"><span id="afterLabel">DEPOIS</span><img id="afterPhoto" alt="" hidden /></div>
         </div>
       </div>
 
@@ -247,7 +248,8 @@
     let extraPrice = 0;
     let pkgName = 'Completa';
     let selectedExtras = [];
-    let currentBookingId = null;
+    let currentBookingId = localStorage.getItem('currentBookingId');
+    let bookingChannel = null;
     let currentRating = 0;
     let currentTip = 0;
     let isSubmittingReview = false;
@@ -290,8 +292,8 @@
       document.getElementById('doneTitle').textContent = t.doneTitle;
       document.getElementById('doneSub').textContent = t.doneSub;
       document.getElementById('baTitle').textContent = t.baTitle;
-      document.getElementById('beforeBox').textContent = t.before;
-      document.getElementById('afterBox').textContent = t.after;
+      document.getElementById('beforeLabel').textContent = t.before;
+      document.getElementById('afterLabel').textContent = t.after;
       document.getElementById('rateTitle').textContent = t.rateTitle;
       document.getElementById('reviewComment').placeholder = t.commentPh;
       document.getElementById('tipTitle').textContent = t.tipTitle;
@@ -356,9 +358,51 @@
       currentRating = 0;
       currentTip = 0;
       currentBookingId = null;
+      localStorage.removeItem('currentBookingId');
+      if (bookingChannel) {
+        db.removeChannel(bookingChannel);
+        bookingChannel = null;
+      }
       document.querySelectorAll('#stars span').forEach(s => s.textContent = '☆');
       document.getElementById('reviewComment').value = '';
       document.querySelectorAll('#s3 .pill').forEach(p => p.classList.remove('selected'));
+    }
+
+    function showBookingPhoto(photoId, labelId, url, alt) {
+      const photo = document.getElementById(photoId);
+      const label = document.getElementById(labelId);
+      photo.hidden = !url;
+      label.hidden = Boolean(url);
+      if (url) {
+        photo.src = url;
+        photo.alt = alt;
+      } else {
+        photo.removeAttribute('src');
+        photo.alt = '';
+      }
+    }
+
+    function handleBookingUpdate(booking) {
+      if (booking.status !== 'done') return;
+
+      showBookingPhoto('beforePhoto', 'beforeLabel', booking.before_photo_url, lang === 'pt' ? 'Foto antes do serviço' : 'Before service');
+      showBookingPhoto('afterPhoto', 'afterLabel', booking.after_photo_url, lang === 'pt' ? 'Foto depois do serviço' : 'After service');
+      go(3);
+    }
+
+    function subscribeToCurrentBooking() {
+      if (!currentBookingId) return;
+      if (bookingChannel) db.removeChannel(bookingChannel);
+
+      bookingChannel = db
+        .channel(`booking-${currentBookingId}`)
+        .on('postgres_changes', {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'bookings',
+          filter: `id=eq.${currentBookingId}`
+        }, payload => handleBookingUpdate(payload.new))
+        .subscribe();
     }
 
     async function createBooking() {
@@ -391,6 +435,8 @@
       }
 
       currentBookingId = data.id;
+      localStorage.setItem('currentBookingId', currentBookingId);
+      subscribeToCurrentBooking();
       document.getElementById('orderHeader').textContent = `Pedido #${data.id.slice(0, 6).toUpperCase()} • ${t.orderSavedSuffix}`;
       go(2);
     }
@@ -438,6 +484,7 @@
       });
     }
 
+    subscribeToCurrentBooking();
     applyLang();
   </script>
 </body>
