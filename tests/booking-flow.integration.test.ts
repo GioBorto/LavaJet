@@ -164,11 +164,15 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     };
     expect((await move("on_the_way", { "Content-Type": "application/json" })).code).toBe(401);
     expect(await move("washing")).toMatchObject({ code: 409, body: { error: "invalid_transition" } });
-    for (const next of ["on_the_way", "washing", "inspection"]) {
+    for (const next of ["on_the_way", "washing", "on_the_way", "washing", "inspection"]) {
       expect((await move(next)).code).toBe(200);
     }
     expect(await move("done")).toMatchObject({ code: 200, body: { notificationStatus: "SKIPPED" } });
-    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(5);
+    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(7);
+    expect(await prisma.bookingStatusHistory.count({
+      where: { bookingId: booking.id, fromStatus: "washing", toStatus: "on_the_way" },
+    })).toBe(1);
+    expect((await move("inspection")).code).toBe(409);
   });
 
   it("keeps row level security enabled on every application table", async () => {

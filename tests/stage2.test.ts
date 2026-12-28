@@ -389,6 +389,11 @@ describe("Melide server-side domain", () => {
     expect(canTransitionBookingStatus("pending", "on_the_way")).toBe(true);
     expect(canTransitionBookingStatus("inspection", "cancelled")).toBe(true);
     expect(canTransitionBookingStatus("done", "cancelled")).toBe(false);
+    expect(canTransitionBookingStatus("on_the_way", "pending")).toBe(true);
+    expect(canTransitionBookingStatus("inspection", "washing")).toBe(true);
+    expect(canTransitionBookingStatus("inspection", "on_the_way")).toBe(false);
+    expect(canTransitionBookingStatus("done", "inspection")).toBe(false);
+    expect(canTransitionBookingStatus("cancelled", "pending")).toBe(false);
     expect(() => validateBookingTransition(
       { status: "pending" },
       "done",
