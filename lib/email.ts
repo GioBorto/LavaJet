@@ -60,14 +60,19 @@ function safePhotoUrl(value: string | null | undefined): string | undefined {
   }
 }
 
+const scheduleFormat = new Intl.DateTimeFormat("it-CH", {
+  timeZone: "Europe/Zurich",
+  weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
+});
+
 function renderEmail(details: BookingEmailDetails, kind: "created" | "done"): string {
   const photoUrl = kind === "done" ? safePhotoUrl(details.afterPhotoUrl) : undefined;
   const afterPhoto = photoUrl
     ? `<p><img src="${escapeHtml(photoUrl)}" alt="Serviço concluído" width="560" style="max-width:100%;height:auto;"></p>`
     : "";
   const date = details.scheduledAt
-    ? escapeHtml(details.scheduledAt.toISOString())
-    : "A combinar";
+    ? escapeHtml(scheduleFormat.format(details.scheduledAt))
+    : "Da concordare";
   const total = escapeHtml((details.totalCents / 100).toFixed(2));
   return `<!doctype html>
 <html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -78,7 +83,7 @@ function renderEmail(details: BookingEmailDetails, kind: "created" | "done"): st
     <p>${kind === "done" ? "Il tuo lavaggio è stato completato." : "Abbiamo ricevuto la tua prenotazione."}</p>
     <p>Codice: ${escapeHtml(details.bookingCode)}</p>
     <p>Servizio: ${escapeHtml(details.serviceName)}</p>
-    <p>Data: ${date}</p>
+    <p>Data e ora: ${date}</p>
     <p>Indirizzo: ${escapeHtml(details.addressLine)}${details.postalCode ? `, ${escapeHtml(details.postalCode)}` : ""}${details.city ? ` ${escapeHtml(details.city)}` : ""}</p>
     <p>Totale: CHF ${total}</p>
     ${afterPhoto}

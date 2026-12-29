@@ -43,6 +43,11 @@ interface AddressSuggestion {
   signature: string;
 }
 
+interface AvailableDay {
+  date: string;
+  slots: string[];
+}
+
 interface CreatedBooking {
   booking: {
     id: string;
@@ -79,6 +84,10 @@ function messageForBookingError(code: string, t: (key: TranslationKey) => string
       return t("addressMismatch");
     case "package_unavailable":
       return t("packageUnavailable");
+    case "slot_unavailable":
+      return t("slotTaken");
+    case "availability_unavailable":
+      return t("slotsFailed");
     case "pricing_unavailable":
     case "pricing_configuration_missing":
     case "distance_calculation_failed":
@@ -131,13 +140,28 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [booking, setBooking] = useState<CreatedBooking | null>(null);
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const [confirmationKey, setConfirmationKey] = useState("");
+  const [availableDays, setAvailableDays] = useState<AvailableDay[]>([]);
+  const [slotsState, setSlotsState] = useState<"loading" | "ready" | "failed">("loading");
+  const [slotsVersion, setSlotsVersion] = useState(0);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [replacesBookingId, setReplacesBookingId] = useState("");
 
   const selectedPackage = packages.find((item) => item.id === selectedPackageId);
   const quickPackages = useMemo(() => recommendPackages(packages), [packages]);
+  const localeTag = { it: "it-CH", de: "de-CH", fr: "fr-CH", en: "en-CH" }[locale];
   const currency = useMemo(() => new Intl.NumberFormat(
-    { it: "it-CH", de: "de-CH", fr: "fr-CH", en: "en-CH" }[locale],
+    localeTag,
     { style: "currency", currency: "CHF" },
-  ), [locale]);
+  ), [localeTag]);
+  // Always the time in Ticino, wherever the customer's phone is set to.
+  const dayFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
+    timeZone: "Europe/Zurich", weekday: "short", day: "numeric", month: "short",
+  }), [localeTag]);
+  const timeFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
+    timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }), [localeTag]);
+  const selectedDay = availableDays.find((day) => day.date === selectedDate);
   const t = (key: TranslationKey) => translate(locale, key);
 
   useEffect(() => {
@@ -182,6 +206,42 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       controller.abort();
     };
   }, [addressLine, step, selectedPlace, locale]);
+
+  useEffect(() => {
+    if (step !== 0 || !selectedPackageId) return;
+    const controller = new AbortController();
+    setSlotsState("loading");
+    void (async () => {
+      try {
+        const query = new URLSearchParams({ packageId: selectedPackageId, workflow });
+        const response = await fetch(`/api/availability?${query}`, { signal: controller.signal });
+        const result = await response.json() as { days?: AvailableDay[] };
+        if (!response.ok || !result.days) throw new Error("availability_failed");
+        const days = result.days;
+        if (controller.signal.aborted) return;
+        setAvailableDays(days);
+        setSelectedDate((current) => days.some((day) => day.date === current) ? current : days[0]?.date ?? "");
+        setScheduledAt((current) => days.some((day) => day.slots.includes(current)) ? current : "");
+        setSlotsState("ready");
+      } catch {
+        if (controller.signal.aborted) return;
+        setAvailableDays([]);
+        setScheduledAt("");
+        setSlotsState("failed");
+      }
+    })();
+    return () => controller.abort();
+  }, [step, selectedPackageId, workflow, slotsVersion]);
+
+  function returnToSlots(message: string) {
+    if (booking) setReplacesBookingId(booking.booking.id);
+    setBooking(null);
+    setConfirmationKey("");
+    setScheduledAt("");
+    setSlotsVersion((version) => version + 1);
+    setStep(0);
+    setError(message);
+  }
 
   function chooseWorkflow(nextWorkflow: WashWorkflow) {
     const recommendedPackage = nextWorkflow === "MOBILE_WASH"
@@ -290,6 +350,10 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       setError(t("choosePackageError"));
       return;
     }
+    if (!scheduledAt) {
+      setError(t("chooseSlotError"));
+      return;
+    }
     if (!customerName.trim()) {
       setError(t("enterNameError"));
       return;
@@ -337,13 +401,18 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           selectedPlace,
           packageId: selectedPackage.id,
           workflow,
+          scheduledAt,
+          ...(replacesBookingId ? { replacesBookingId } : {}),
         }),
       });
       const result = await response.json() as CreatedBooking & { error?: string };
       if (!response.ok) {
-        setError(messageForBookingError(result.error ?? "", t));
+        const message = messageForBookingError(result.error ?? "", t);
+        if (result.error === "slot_unavailable") returnToSlots(message);
+        else setError(message);
         return;
       }
+      setReplacesBookingId("");
       setBooking(result);
       setConfirmation(null);
       setConfirmationKey(crypto.randomUUID());
@@ -373,6 +442,10 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         booking?: ConfirmationResult["booking"];
         idempotent?: boolean;
       };
+      if (result.error === "slot_unavailable") {
+        returnToSlots(t("slotTaken"));
+        return;
+      }
       if (!response.ok) {
         const confirmationErrors: Record<string, TranslationKey> = {
           quote_changed: "quoteChanged",
@@ -564,6 +637,53 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                   </label>
                 ))}
               </div>
+            )}
+          </fieldset>
+
+          <fieldset className="slot-fieldset" aria-busy={slotsState === "loading"}>
+            <legend>{t("chooseSlot")} <span aria-hidden="true">*</span></legend>
+            {slotsState === "failed" ? (
+              <div className="empty-state" role="status">
+                <p>{t("slotsFailed")}</p>
+                <button className="text-button" type="button" onClick={() => setSlotsVersion((version) => version + 1)}>
+                  {t("tryAgain")}
+                </button>
+              </div>
+            ) : slotsState === "loading" && !availableDays.length ? (
+              <p className="empty-state" role="status">{t("slotsLoading")}</p>
+            ) : !availableDays.length ? (
+              <p className="empty-state" role="status">{t("slotsNone")}</p>
+            ) : (
+              <>
+                <div className="day-list" role="group" aria-label={t("chooseDay")}>
+                  {availableDays.map((day) => (
+                    <button
+                      aria-pressed={selectedDate === day.date}
+                      className="day-button"
+                      key={day.date}
+                      onClick={() => { setSelectedDate(day.date); setScheduledAt(""); }}
+                      type="button"
+                    >
+                      {dayFormat.format(new Date(day.slots[0]))}
+                    </button>
+                  ))}
+                </div>
+                <div className="slot-list" role="group" aria-label={t("chooseTime")}>
+                  {selectedDay?.slots.map((slot) => (
+                    <button
+                      aria-pressed={scheduledAt === slot}
+                      className="slot-button"
+                      disabled={slotsState === "loading"}
+                      key={slot}
+                      onClick={() => { setScheduledAt(slot); setError(""); }}
+                      type="button"
+                    >
+                      {timeFormat.format(new Date(slot))}
+                    </button>
+                  ))}
+                </div>
+                {workflow === "PICKUP_WASH_RETURN" && <p className="slot-note">{t("pickupSlotNote")}</p>}
+              </>
             )}
           </fieldset>
 
@@ -759,6 +879,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           <dl className="order-summary">
             <div><dt>{t("package")}</dt><dd>{selectedPackage?.name ?? t("mobileTitle")}</dd></div>
             <div><dt>{t("serviceMode")}</dt><dd>{workflow === "MOBILE_WASH" ? t("mobileService") : t("pickupService")}</dd></div>
+            <div><dt>{t("dateTime")}</dt><dd>{dayFormat.format(new Date(scheduledAt))}, {timeFormat.format(new Date(scheduledAt))}</dd></div>
             <div><dt>{t("name")}</dt><dd>{customerName}</dd></div>
             <div><dt>{t("address")}</dt><dd>{booking.booking.addressLine}{[postcode, city].filter(Boolean).length ? `, ${[postcode, city].filter(Boolean).join(" ")}` : ""}</dd></div>
             <div><dt>{t("startingPrice")}</dt><dd>{currency.format(booking.quote.basePriceCents / 100)}</dd></div>
@@ -780,7 +901,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             </>
           )}
           {!confirmation && (
-            <button className="text-button" onClick={() => { setStep(1); setBooking(null); setConfirmation(null); setConfirmationKey(""); }} type="button">
+            <button className="text-button" onClick={() => { setReplacesBookingId(booking.booking.id); setStep(1); setBooking(null); setConfirmation(null); setConfirmationKey(""); }} type="button">
               {t("back")}
             </button>
           )}

@@ -67,6 +67,7 @@ variables*, com escopo que inclua **Functions**. Nunca use o prefixo `NEXT_PUBLI
 | `MAX_SERVICE_RADIUS_KM` | `25` |
 | `TRAVEL_BANDS_KM` | `5,10,15,20,25` |
 | `TRAVEL_BANDS_FEES_CENTS` | `0,500,1000,1500,2000` |
+| `BOOKING_OPEN_DAYS`, `BOOKING_OPEN_TIME`, `BOOKING_CLOSE_TIME` | Opcionais: dias e horas de trabalho. Padrão: segunda a sábado (`1,2,3,4,5,6`), `08:00` às `18:00`; as outras opções de horário estão no `.env.example` |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Opcionais: sem elas, o pedido funciona e o e-mail não sai |
 
 As migrações não rodam no deploy. Execute `npx prisma migrate deploy` antes de

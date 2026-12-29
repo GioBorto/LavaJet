@@ -303,6 +303,7 @@
           ? Number(record.totalCents ?? record.total_cents) / 100
           : Number(record.total_price || 0),
         created_at: record.createdAt || record.created_at,
+        scheduled_at: record.scheduledAt || record.scheduled_at || null,
         before_photo_url: record.beforePhotoUrl || record.before_photo_url,
         after_photo_url: record.afterPhotoUrl || record.after_photo_url
       };
@@ -316,6 +317,13 @@
       if (!previous) return;
       if (!confirm(`Voltar este pedido para "${STATUS_LABEL[previous]}"?`)) return;
       await updateBookingStatus(id, previous);
+    }
+
+    async function cancelBooking(id) {
+      const booking = allBookings.find(b => b.id === id);
+      if (!booking) return;
+      if (!confirm(`Cancelar o pedido de ${booking.customer_name}? Isso não pode ser desfeito e o cliente não é avisado automaticamente.`)) return;
+      await updateBookingStatus(id, 'cancelled');
     }
 
     function canAdvanceStatus(current, next) {
@@ -340,6 +348,12 @@
         return hay.includes(q);
       });
 
+      // Open orders in the order they must be served; orders without a time come last.
+      if (currentFilter !== 'all' && currentFilter !== 'done' && currentFilter !== 'cancelled') {
+        const time = b => b.scheduled_at ? Date.parse(b.scheduled_at) : Infinity;
+        filtered.sort((a, b) => time(a) === time(b) ? 0 : time(a) - time(b));
+      }
+
       if (!filtered.length) {
         document.getElementById('list').innerHTML = `<div class="empty">Nenhum pedido encontrado para este filtro.</div>`;
         return;
@@ -347,6 +361,11 @@
 
       document.getElementById('list').innerHTML = filtered.map(b => {
         const dt = new Date(b.created_at).toLocaleString('pt-BR');
+        const when = b.scheduled_at
+          ? new Date(b.scheduled_at).toLocaleString('pt-BR', {
+              timeZone: 'Europe/Zurich', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+            })
+          : 'A combinar';
         const st = b.status || 'pending';
         const isNew = highlightedIds.has(b.id);
         const customerEmail = typeof b.customer_email === 'string' ? b.customer_email.trim() : '';
@@ -358,6 +377,7 @@
               <span class="badge b-${escapeHtml(st)}">${escapeHtml(STATUS_LABEL[st] || st)}</span>
             </div>
             <div class="info">
+              <div><strong>Horário:</strong> ${escapeHtml(when)}${st === 'pending' && !b.paymentMode ? ' (ainda não confirmado pelo cliente)' : ''}</div>
               <div><strong>Veículo:</strong> ${escapeHtml(b.vehicle)}</div>
               <div><strong>Endereço:</strong> ${escapeHtml(b.address)}</div>
               ${customerEmail ? `<div style="font-size:11px; color:#94a3b8;">E-mail: ${escapeHtml(customerEmail)}</div>` : ''}
@@ -388,6 +408,7 @@
 
             ${PREVIOUS_STATUS[st] ? `<button class="back-btn" onclick="stepBack('${safeId}')">↩ Voltar para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]])}</button>` : ''}
             ${st !== 'done' && st !== 'cancelled' ? `<button class="complete-btn" onclick="completeBooking('${safeId}', this)">✅ Concluir e avisar cliente</button>` : ''}
+            ${st !== 'done' && st !== 'cancelled' ? `<button class="back-btn" onclick="cancelBooking('${safeId}')">Cancelar pedido e liberar horário</button>` : ''}
           </div>
         `;
       }).join('');

@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Opt-in: needs a disposable, migrated and seeded database. It never falls back to DATABASE_URL.
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const OPERATOR_SECRET = "integration-operator-secret";
 
 describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
+  let availability: typeof import("../app/api/availability/route");
   let bookings: typeof import("../app/api/bookings/route");
   let payment: typeof import("../app/api/bookings/[id]/payment/route");
   let status: typeof import("../app/api/bookings/[id]/status/route");
@@ -19,7 +20,20 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     new Request("http://localhost/api", { method, headers, body: JSON.stringify(body) });
 
   // `located` is what the server geocoded and signed; `tampered` is changed afterwards by the client.
-  function create(
+  async function freeSlots(workflow = "MOBILE_WASH"): Promise<string[]> {
+    const response = await availability.GET(
+      new Request(`http://localhost/api/availability?packageId=${packageId}&workflow=${workflow}`),
+    );
+    const { days } = await response.json() as { days: Array<{ slots: string[] }> };
+    return days.flatMap((day) => day.slots);
+  }
+
+  const confirmBooking = (id: string) => payment.POST(json("POST", { mode: "PAY_ON_SITE" }, {
+    "Content-Type": "application/json",
+    "Idempotency-Key": `test-${id}`,
+  }), params(id));
+
+  async function create(
     overrides: Record<string, unknown> = {},
     located: { lat?: number; lng?: number } = {},
     tampered: Record<string, unknown> = {},
@@ -40,6 +54,7 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
       },
       packageId,
       workflow: "MOBILE_WASH",
+      scheduledAt: (await freeSlots())[0],
       ...overrides,
     }, { "Content-Type": "application/json", "x-real-ip": "192.0.2.10" }));
   }
@@ -51,11 +66,13 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
       BOOKING_API_SECRET: OPERATOR_SECRET,
       BOOKING_RATE_LIMIT_HMAC_SECRET: "integration-rate-limit-secret-0123456789",
       BOOKING_RATE_LIMIT_MAX: "1000",
+      BOOKING_MAX_DAYS_AHEAD: "60",
       MAX_SERVICE_RADIUS_KM: "25",
       TRAVEL_BANDS_KM: "5,10,15,20,25",
       TRAVEL_BANDS_FEES_CENTS: "0,500,1000,1500,2000",
     });
     delete process.env.RESEND_API_KEY;
+    availability = await import("../app/api/availability/route");
     bookings = await import("../app/api/bookings/route");
     payment = await import("../app/api/bookings/[id]/payment/route");
     status = await import("../app/api/bookings/[id]/status/route");
@@ -63,6 +80,11 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     ({ signPlace } = await import("../lib/place-signature"));
     ({ prisma } = await import("../lib/prisma"));
     packageId = (await prisma.servicePackage.findUniqueOrThrow({ where: { slug: "completa" } })).id;
+  });
+
+  // Each test starts with an empty agenda in the disposable database.
+  beforeEach(async () => {
+    await prisma.booking.updateMany({ data: { status: "cancelled" } });
   });
 
   afterAll(async () => {
@@ -151,10 +173,7 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
 
   it("confirms once and completes in order without an after photo", async () => {
     const { booking } = await (await create()).json();
-    const confirm = () => payment.POST(json("POST", { mode: "PAY_ON_SITE" }, {
-      "Content-Type": "application/json",
-      "Idempotency-Key": `test-${booking.id}`,
-    }), params(booking.id));
+    const confirm = () => confirmBooking(booking.id);
     expect(await (await confirm()).json()).toMatchObject({ idempotent: false, mode: "PAY_ON_SITE" });
     expect(await (await confirm()).json()).toMatchObject({ idempotent: true });
 
@@ -173,6 +192,58 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
       where: { bookingId: booking.id, fromStatus: "washing", toStatus: "on_the_way" },
     })).toBe(1);
     expect((await move("inspection")).code).toBe(409);
+  });
+
+  it("requires a time that the agenda offers", async () => {
+    const [slot] = await freeSlots();
+    expect((await create({ scheduledAt: undefined })).status).toBe(400);
+    for (const scheduledAt of [
+      new Date(Date.now() - 86_400_000).toISOString(),
+      new Date(Date.parse(slot) + 60_000).toISOString(),
+      new Date(Date.parse(slot) + 365 * 86_400_000).toISOString(),
+    ]) {
+      const response = await create({ scheduledAt });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "slot_unavailable" });
+    }
+  });
+
+  it("gives a slot to only one of several simultaneous customers and frees it on cancellation", async () => {
+    const [scheduledAt] = await freeSlots();
+    const responses = await Promise.all(Array.from({ length: 5 }, () => create({ scheduledAt })));
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    expect(await freeSlots()).not.toContain(scheduledAt);
+
+    const winner = await responses.find((response) => response.status === 201)!.json();
+    expect((await status.PATCH(json("PATCH", { status: "cancelled" }, operator), params(winner.booking.id))).status).toBe(200);
+    expect(await freeSlots()).toContain(scheduledAt);
+  });
+
+  it("releases an unconfirmed booking after the hold and never confirms two for one slot", async () => {
+    const [scheduledAt] = await freeSlots();
+    const first = (await (await create({ scheduledAt })).json()).booking;
+    await prisma.booking.update({
+      where: { id: first.id },
+      data: { createdAt: new Date(Date.now() - 16 * 60_000) },
+    });
+    const second = (await (await create({ scheduledAt })).json()).booking;
+    expect((await confirmBooking(second.id)).status).toBe(200);
+    const late = await confirmBooking(first.id);
+    expect(late.status).toBe(409);
+    expect(await late.json()).toEqual({ error: "slot_unavailable" });
+  });
+
+  it("lets customers rebook their own unconfirmed slot but not replace a confirmed booking", async () => {
+    const [scheduledAt] = await freeSlots();
+    const first = (await (await create({ scheduledAt })).json()).booking;
+    const again = await create({ scheduledAt, replacesBookingId: first.id });
+    expect(again.status).toBe(201);
+    const second = (await again.json()).booking;
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: first.id } })).status).toBe("cancelled");
+
+    expect((await confirmBooking(second.id)).status).toBe(200);
+    expect((await create({ scheduledAt, replacesBookingId: second.id })).status).toBe(409);
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: second.id } })).status).toBe("pending");
   });
 
   it("keeps row level security enabled on every application table", async () => {

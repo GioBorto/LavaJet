@@ -10,6 +10,14 @@ import {
 import { getGeoConfiguration, calculateWorkflowRoadDistance } from "../../../../../lib/geo";
 import { calculateServerPrice, parseTravelBands } from "../../../../../lib/pricing";
 import { prisma } from "../../../../../lib/prisma";
+import {
+  busyInterval,
+  findBusyIntervals,
+  getScheduleConfiguration,
+  lockSchedule,
+  overlaps,
+  serviceMinutes,
+} from "../../../../../lib/schedule";
 
 const bookingResponseSelect = {
   id: true,
@@ -17,6 +25,7 @@ const bookingResponseSelect = {
   status: true,
   workflow: true,
   createdAt: true,
+  scheduledAt: true,
   addressLine: true,
   postalCode: true,
   city: true,
@@ -69,6 +78,7 @@ export async function POST(
   const geoConfiguration = getGeoConfiguration();
   try {
     const result = await prisma.$transaction(async (transaction) => {
+      await lockSchedule(transaction);
       const current = await transaction.booking.findUnique({
         where: { id },
         include: { customer: true, package: true },
@@ -96,6 +106,20 @@ export async function POST(
       }
       if (!current.package.active) {
         return { error: "package_unavailable" as const };
+      }
+      if (current.scheduledAt) {
+        // The slot is only held for a few minutes, so someone else may have taken it.
+        const schedule = getScheduleConfiguration();
+        const now = Date.now();
+        const own = busyInterval(
+          current.scheduledAt.getTime(),
+          serviceMinutes(current.package.durationMin, current.workflow, schedule),
+          schedule,
+        );
+        const busy = await findBusyIntervals(transaction, schedule, now, current.id);
+        if (own.start <= now || busy.some((interval) => overlaps(interval, own))) {
+          return { error: "slot_unavailable" as const };
+        }
       }
       if (current.lat === null || current.lng === null) {
         return { error: "booking_coordinates_missing" as const };
