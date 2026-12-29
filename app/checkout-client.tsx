@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import CarTransition from "./car-transition";
 import {
   resolveLocale,
   supportedLocales,
@@ -74,6 +75,10 @@ interface ConfirmationResult {
   idempotent: boolean;
 }
 
+// Keep in step with the car-transition animations in globals.css.
+const TRANSITION_MS = 1_300;
+const TRANSITION_COVERED_MS = 650;
+
 function messageForBookingError(code: string, t: (key: TranslationKey) => string): string {
   switch (code) {
     case "out_of_service_area":
@@ -146,6 +151,10 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [selectedDate, setSelectedDate] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [replacesBookingId, setReplacesBookingId] = useState("");
+  const [transition, setTransition] = useState<"forward" | "back" | null>(null);
+  const transitioning = useRef(false);
+  const transitionTimers = useRef<number[]>([]);
+  const stepperRef = useRef<HTMLOListElement>(null);
 
   const selectedPackage = packages.find((item) => item.id === selectedPackageId);
   const quickPackages = useMemo(() => recommendPackages(packages), [packages]);
@@ -232,6 +241,31 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     })();
     return () => controller.abort();
   }, [step, selectedPackageId, workflow, slotsVersion]);
+
+  useEffect(() => () => transitionTimers.current.forEach((timer) => window.clearTimeout(timer)), []);
+
+  /** Swaps the page while the car animation hides it; instantly for people who prefer less motion. */
+  function changeStep(nextStep: number, applyChanges?: () => void) {
+    if (transitioning.current) return;
+    const swap = () => {
+      applyChanges?.();
+      setStep(nextStep);
+      window.requestAnimationFrame(() => stepperRef.current?.scrollIntoView({ block: "start" }));
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      swap();
+      return;
+    }
+    transitioning.current = true;
+    setTransition(nextStep > step ? "forward" : "back");
+    transitionTimers.current = [
+      window.setTimeout(swap, TRANSITION_COVERED_MS),
+      window.setTimeout(() => {
+        transitioning.current = false;
+        setTransition(null);
+      }, TRANSITION_MS),
+    ];
+  }
 
   function returnToSlots(message: string) {
     if (booking) setReplacesBookingId(booking.booking.id);
@@ -366,10 +400,11 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       setError(t("chooseAddressError"));
       return;
     }
-    setStep(1);
+    changeStep(1);
   }
 
   async function createBooking(skipEmail: boolean) {
+    if (transitioning.current) return;
     setError("");
     const email = skipEmail ? "" : customerEmail.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -416,7 +451,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       setBooking(result);
       setConfirmation(null);
       setConfirmationKey(crypto.randomUUID());
-      setStep(2);
+      changeStep(2);
     } catch {
       setError(t("connectionFailed"));
     } finally {
@@ -487,6 +522,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
 
   return (
     <main className="checkout-shell">
+      {transition && <CarTransition direction={transition} />}
       <header className="brand-header">
         <a className="brand" href="/" aria-label={t("brandLabel")}>
           <span className="brand-mark" aria-hidden="true">✦</span>
@@ -593,7 +629,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         </div>
       </section>
 
-      <ol className="stepper" aria-label={t("stepperLabel")}>
+      <ol className="stepper" ref={stepperRef} aria-label={t("stepperLabel")}>
         {steps.map((label, index) => (
           <li className={index === step ? "step active" : index < step ? "step complete" : "step"} key={label}>
             <span className="step-number">{index < step ? "✓" : index + 1}</span>
@@ -855,7 +891,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
               {t("skipForNow")}
             </button>
           </div>
-          <button className="text-button" onClick={() => setStep(0)} type="button">{t("backToService")}</button>
+          <button className="text-button" onClick={() => changeStep(0)} type="button">{t("backToService")}</button>
         </section>
       )}
 
@@ -901,7 +937,12 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             </>
           )}
           {!confirmation && (
-            <button className="text-button" onClick={() => { setReplacesBookingId(booking.booking.id); setStep(1); setBooking(null); setConfirmation(null); setConfirmationKey(""); }} type="button">
+            <button className="text-button" onClick={() => changeStep(1, () => {
+              setReplacesBookingId(booking.booking.id);
+              setBooking(null);
+              setConfirmation(null);
+              setConfirmationKey("");
+            })} type="button">
               {t("back")}
             </button>
           )}
