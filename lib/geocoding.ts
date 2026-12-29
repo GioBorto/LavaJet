@@ -1,6 +1,12 @@
 import type { Coordinates } from "./geo";
 import { isOutsideServiceRegion } from "./service-region";
 
+/** Nominatim refuses requests that do not identify the application. */
+export const GEOCODER_HEADERS = {
+  Accept: "application/json",
+  "User-Agent": "LavaJetDev/1.0 (contato@lavajet.ch)",
+} as const;
+
 export interface AddressToGeocode {
   addressLine: string;
   postalCode?: string;
@@ -77,7 +83,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: GEOCODER_HEADERS,
         signal,
       });
     } catch {
@@ -132,7 +138,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: GEOCODER_HEADERS,
         signal,
       });
     } catch {
@@ -170,7 +176,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: GEOCODER_HEADERS,
         signal,
       });
     } catch {

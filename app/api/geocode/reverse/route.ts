@@ -36,7 +36,10 @@ export async function POST(request: Request): Promise<Response> {
     if (error instanceof Error && "code" in error && error.code === "OUT_OF_REGION") {
       return Response.json({ error: "out_of_service_area" }, { status: 422 });
     }
-    console.error("Reverse geocoding failed");
+    console.error(
+      "Reverse geocoding failed:",
+      error instanceof Error && "code" in error ? error.code : "unexpected",
+    );
     return Response.json({ error: "reverse_geocoding_unavailable" }, { status: 503 });
   }
 }

@@ -1,3 +1,4 @@
+import { GEOCODER_HEADERS } from "./geocoding";
 import { isOutsideServiceRegion } from "./service-region";
 import { z } from "zod";
 import { signPlace } from "./place-signature";
@@ -67,10 +68,7 @@ export async function handleAddressSearch(
   try {
     const response = await dependencies.fetchImpl(endpoint, {
       method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "LavaJetDev/1.0 (contato@lavajet.ch)",
-      },
+      headers: GEOCODER_HEADERS,
       signal: controller.signal,
     });
     if (!response.ok) {

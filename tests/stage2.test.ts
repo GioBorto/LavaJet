@@ -133,6 +133,19 @@ describe("Melide server-side domain", () => {
       .toBe("LavaJetDev/1.0 (contato@lavajet.ch)");
   });
 
+  it("identifies the application in every request to the map service", async () => {
+    const agents: Array<string | null> = [];
+    const provider = new NominatimGeocoderProvider("https://nominatim.example.invalid", async (_input, init) => {
+      agents.push(new Headers(init?.headers).get("user-agent"));
+      return Response.json([]);
+    });
+    const { signal } = new AbortController();
+    await provider.geocode({ addressLine: "Via Lugano 1" }, signal);
+    await provider.search("Melide", signal);
+    await provider.reverse({ lat: 45.953, lng: 8.957 }, signal);
+    expect(agents).toEqual(Array(3).fill("LavaJetDev/1.0 (contato@lavajet.ch)"));
+  });
+
   it("serves the whole canton of Ticino and nothing beyond it", () => {
     expect(isOutsideServiceRegion({ "ISO3166-2-lvl4": "CH-TI", town: "Airolo", country_code: "ch" })).toBe(false);
     expect(isOutsideServiceRegion({ state: "Ticino", country_code: "ch" })).toBe(false);
