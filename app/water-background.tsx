@@ -3,11 +3,14 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { daytimeAt } from "../lib/daytime";
 
+// Five sizes: the larger the bubble, the closer it is and the more it shifts.
 const BUBBLES = [
   // layer, left %, top %, size px
-  ["far", 8, 18, 22], ["far", 27, 62, 16], ["far", 46, 30, 26], ["far", 71, 74, 20], ["far", 88, 42, 24],
-  ["mid", 4, 52, 46], ["mid", 34, 84, 38], ["mid", 63, 12, 42], ["mid", 92, 66, 54],
-  ["near", 0, 82, 104], ["near", 86, 8, 92], ["near", 78, 90, 76],
+  ["far", 9, 21, 28], ["far", 30, 55, 28], ["far", 58, 5, 28], ["far", 72, 78, 28], ["far", 91, 37, 28],
+  ["far", 20, 90, 48], ["far", 47, 27, 48], ["far", 85, 58, 48],
+  ["mid", 2, 41, 76], ["mid", 38, 74, 76], ["mid", 89, 20, 76],
+  ["mid", 84, 86, 112], ["mid", 1, 6, 112],
+  ["near", -9, 64, 160], ["near", 80, 45, 160],
 ] as const;
 
 // Both repeat every 1200 units, half of the drawing, so the loop has no visible jump.
@@ -123,7 +126,7 @@ export default function WaterBackground() {
         <div className={`water-layer water-${layer}`} key={layer}>
           {BUBBLES.filter(([name]) => name === layer).map(([, left, top, size], index) => (
             <i
-              key={left}
+              key={`${left}-${top}`}
               style={{ left: `${left}%`, top: `${top}%`, width: size, height: size, animationDelay: `${index * -2.7}s` }}
             />
           ))}
