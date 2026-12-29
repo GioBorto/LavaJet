@@ -56,6 +56,63 @@
     .auth-panel { display: flex; gap: 8px; margin-bottom: 12px; }
     .auth-panel input { flex: 1; min-width: 0; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; }
     .auth-panel button { background: #0ea5e9; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
+    /* Agenda */
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .tabs button { min-height: 46px; border-radius: 12px; border: 1px solid #3b4b63; background: #1e293b; color: #cbd5e1; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .tabs button[aria-pressed="true"] { background: #0369a1; border-color: #38bdf8; color: #fff; }
+    [hidden] { display: none !important; }
+    #agenda { font-size: 16px; line-height: 1.45; }
+    #agenda p, #agendaDialog p { margin: 0; }
+    #agenda h2, #agendaDialog h2 { margin: 0; font-size: 20px; line-height: 1.2; }
+    .ag-btn { min-height: 44px; border: 1px solid #3b4b63; border-radius: 11px; background: #1e293b; color: #f8fafc; padding: 8px 14px; font-size: 16px; font-weight: 650; cursor: pointer; text-decoration: none; display: grid; place-items: center; text-align: center; }
+    .ag-btn.main { background: #0369a1; border-color: #0369a1; }
+    .ag-btn.bad { color: #fca5a5; }
+    .ag-btn:disabled { opacity: .55; cursor: default; }
+    #agenda :focus-visible, #agendaDialog :focus-visible, .tabs :focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
+    .ag-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ag-row > * { flex: 1 1 130px; min-width: 0; }
+    .ag-days { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 12px; margin: 0 -4px; }
+    .ag-days button { flex: none; width: 72px; min-height: 84px; padding: 8px 4px; display: grid; gap: 1px; font-size: 13px; text-align: center; font-weight: 650; border: 1px solid #3b4b63; border-radius: 11px; background: #1e293b; color: #f8fafc; cursor: pointer; }
+    .ag-days b { font-size: 21px; line-height: 1.1; }
+    .ag-days .off { color: #b6c3d6; background: none; border-style: dashed; }
+    .ag-days [aria-pressed="true"] { background: #0369a1; border-color: #38bdf8; border-style: solid; color: #fff; }
+    .ag-next { background: #075985; border-radius: 16px; padding: 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+    .ag-next .time { font-size: 34px; font-weight: 750; line-height: 1; }
+    .ag-next .ag-btn { background: none; border-color: #7dd3fc; }
+    .ag-next .ag-btn.main { background: #fff; border-color: #fff; color: #075985; }
+    .ag-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; color: #b6c3d6; font-size: 13px; margin-bottom: 16px; }
+    .ag-sum b { display: block; color: #f8fafc; font-size: 20px; }
+    .ag-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .ag-head button { white-space: nowrap; }
+    .ag-note { border: 1px dashed #64748b; border-radius: 12px; padding: 10px 14px; color: #cbd5e1; font-size: 14px; margin-bottom: 14px !important; }
+    .ag-line { position: relative; margin-left: 50px; border-left: 1px solid #3b4b63; }
+    .ag-hour { position: absolute; left: -50px; font-size: 13px; color: #b6c3d6; transform: translateY(-50%); }
+    .ag-block { position: absolute; left: 8px; right: 0; border-radius: 11px; overflow: hidden; text-align: left; padding: 6px 12px; font-size: 14px; line-height: 1.3; color: #f8fafc; display: block; cursor: pointer; }
+    .ag-block b { font-size: 15px; }
+    .ag-block span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ag-wash { background: #0c4a6e; border: 1px solid #38bdf8; }
+    .ag-wash.done { background: #1e293b; border-color: #3b4b63; color: #b6c3d6; }
+    .ag-free { background: none; border: 1.5px dashed #34d399; color: #a7f3d0; }
+    .ag-shut { background: #2b3547; border: 1px solid #64748b; color: #cbd5e1; }
+    .ag-gap { position: absolute; left: 8px; right: 0; color: #b6c3d6; font-size: 13px; padding: 0 12px; display: flex; align-items: center; }
+    .ag-now { position: absolute; left: -6px; right: 0; border-top: 2px solid #fb7185; pointer-events: none; z-index: 2; }
+    .ag-now span { position: absolute; right: 0; top: -10px; background: #be123c; border-radius: 6px; font-size: 13px; line-height: 18px; font-weight: 650; padding: 0 6px; }
+    .ag-closed { border: 1px dashed #64748b; border-radius: 14px; padding: 36px 16px; text-align: center; color: #cbd5e1; }
+    #agendaDialog { border: 1px solid #3b4b63; border-radius: 18px; background: #1e293b; color: #f8fafc; width: min(460px, calc(100% - 24px)); padding: 18px; max-height: 88vh; overflow: auto; font-size: 16px; line-height: 1.45; }
+    #agendaDialog::backdrop { background: rgba(2, 6, 23, .75); }
+    #agendaDialog > div, #agendaDialog form { display: grid; gap: 12px; }
+    #agendaDialog dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; }
+    #agendaDialog dt { color: #b6c3d6; }
+    #agendaDialog dd { margin: 0; overflow-wrap: anywhere; }
+    #agendaDialog dd a { color: #7dd3fc; }
+    #agendaDialog label { display: grid; gap: 4px; font-size: 14px; color: #b6c3d6; }
+    #agendaDialog input, #agendaDialog select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; color: #f8fafc; background: #0f172a; border: 1px solid #64748b; border-radius: 10px; padding: 8px 11px; }
+    .ag-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; }
+    .ag-found { display: grid; gap: 6px; }
+    .ag-found button { text-align: left; place-items: center start; font-size: 14px; font-weight: 500; }
+    .ag-error { color: #fecaca; }
+    #agendaToast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #f8fafc; color: #0f172a; border-radius: 12px; padding: 10px 16px; font-size: 16px; font-weight: 650; width: max-content; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center; z-index: 5; }
+    #agendaToast button { background: none; border: 0; color: #0369a1; text-decoration: underline; font: inherit; min-height: 44px; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -67,7 +124,7 @@
       </div>
       <div class="header-actions">
         <button class="btn-top sound-on" id="soundBtn" onclick="toggleSound()">🔔 Som: Ligado</button>
-        <button class="btn-top" onclick="loadBookings()">↻ Atualizar</button>
+        <button class="btn-top" onclick="agenda.reload(); loadBookings()">↻ Atualizar</button>
       </div>
     </div>
 
@@ -77,10 +134,18 @@
     </div>
 
     <form class="auth-panel" id="operatorAuth" onsubmit="authenticateOperator(event)">
-      <input id="operatorSecret" type="password" autocomplete="current-password" placeholder="Segredo de operador configurado no servidor" required />
+      <input id="operatorSecret" type="password" autocomplete="current-password" placeholder="Senha do painel" aria-label="Senha do painel" required />
       <button type="submit">Conectar</button>
     </form>
 
+    <div class="tabs" id="tabs" role="group" aria-label="Escolha a vista" hidden>
+      <button type="button" data-view="agenda" aria-pressed="true">Agenda</button>
+      <button type="button" data-view="orders" aria-pressed="false">Pedidos</button>
+    </div>
+
+    <section id="agenda" hidden></section>
+
+    <div id="orders">
     <div class="stats">
       <div class="stat"><strong id="stTotal">0</strong><span>Pedidos</span></div>
       <div class="stat"><strong id="stActive">0</strong><span>Em aberto</span></div>
@@ -88,7 +153,7 @@
     </div>
 
     <div class="toolbar">
-      <input class="search" id="searchInput" type="search" placeholder="Buscar por cliente, veículo, endereço ou #ID..." oninput="render()" />
+      <input class="search" id="searchInput" type="search" placeholder="Buscar por cliente, código LJ, veículo ou endereço..." oninput="render()" />
       <div class="filters">
         <button class="chip active" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
         <button class="chip" data-filter="all" onclick="setFilter('all', this)">Todos</button>
@@ -102,7 +167,10 @@
     </div>
 
     <div id="list"></div>
+    </div>
   </div>
+  <dialog id="agendaDialog" aria-label="Detalhes da agenda"><div id="agendaBox"></div></dialog>
+  <div id="agendaToast" role="status" hidden></div>
 
   <script>
     const SUPABASE_URL = 'https://ovoqkfmxaaaccowcsdqq.supabase.co';
@@ -186,7 +254,7 @@
       unreadNewCount += 1;
       if (booking?.id) highlightedIds.add(booking.id);
       const banner = document.getElementById('alertBanner');
-      const label = booking?.id ? `#${String(booking.id).slice(0, 6).toUpperCase()}` : '';
+      const label = booking?.code || '';
       document.getElementById('alertText').textContent =
         unreadNewCount === 1
           ? `🔔 Novo pedido recebido! ${label}`
@@ -293,6 +361,7 @@
       return {
         ...record,
         customer_name: customer?.name || record.customer_name || 'Cliente',
+        customer_phone: customer?.phone || '',
         customer_email: customer?.email || record.customer_email || '',
         vehicle: record.vehicleDescription || record.vehicle_description
           || [vehicle?.make, vehicle?.model, vehicle?.plate].filter(Boolean).join(' ')
@@ -343,7 +412,7 @@
         if (currentFilter !== 'active' && currentFilter !== 'all' && st !== currentFilter) return false;
         if (!q) return true;
         const hay = [
-          b.id, b.customer_name, b.vehicle, b.address, b.service_name, b.extras
+          b.id, b.code, b.customer_name, b.vehicle, b.address, b.service_name, b.extras
         ].filter(Boolean).join(' ').toLowerCase();
         return hay.includes(q);
       });
@@ -373,7 +442,7 @@
         return `
           <div class="card ${isNew ? 'new-order' : ''}">
             <div class="card-top">
-              <span class="order-id">#${safeId.slice(0, 6).toUpperCase()} • ${escapeHtml(b.customer_name)}</span>
+              <span class="order-id">${escapeHtml(b.code || '')} • ${escapeHtml(b.customer_name)}</span>
               <span class="badge b-${escapeHtml(st)}">${escapeHtml(STATUS_LABEL[st] || st)}</span>
             </div>
             <div class="info">
@@ -416,7 +485,7 @@
 
     async function loadBookings() {
       if (!operatorSecret) {
-        document.getElementById('list').innerHTML = '<div class="empty">Informe o segredo de operador para carregar os pedidos.</div>';
+        document.getElementById('list').innerHTML = '<div class="empty">Digite a senha do painel para ver os pedidos.</div>';
         return { error: true };
       }
       let response;
@@ -431,7 +500,7 @@
         return { error: true };
       }
       if (!response.ok) {
-        document.getElementById('list').innerHTML = `<div class="empty">Erro ao carregar pedidos: ${escapeHtml(result.error || response.statusText)}</div>`;
+        document.getElementById('list').innerHTML = `<div class="empty">${response.status === 401 ? 'Senha errada. Confira e tente de novo.' : `Erro ao carregar pedidos: ${escapeHtml(result.error || response.statusText)}`}</div>`;
         if (response.status === 401) {
           document.getElementById('operatorAuth').style.display = 'flex';
         }
@@ -445,6 +514,7 @@
       document.getElementById('lastUpdate').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
       updateStats();
       render();
+      agenda.refresh();
       return { error: false };
     }
 
@@ -482,12 +552,427 @@
       await updateBookingStatus(id, status);
     }
 
+    // Agenda: the day by hours. The server decides which times are free; this only draws them.
+    const agenda = (() => {
+      const ZONE = 'Europe/Zurich';
+      const PX = 1.35;
+      const NEXT_STEP = {
+        pending: ['Sair para lá', 'on_the_way'],
+        on_the_way: ['Começar a lavar', 'washing'],
+        washing: ['Terminei, conferir', 'inspection'],
+        inspection: ['Concluir', 'done']
+      };
+      const ERRORS = {
+        slot_unavailable: 'Esse horário acabou de ser ocupado. Escolha outro.',
+        booking_not_movable: 'Só dá para mudar uma lavagem que ainda não começou.',
+        block_in_the_past: 'Esse horário já passou.',
+        out_of_service_area: 'Esse endereço fica fora da área de atendimento.',
+        rate_limit_exceeded: 'Muitos pedidos em pouco tempo. Espere um pouco e tente de novo.',
+        invalid_booking_payload: 'Confira o nome, o telefone e o endereço.',
+        unauthorized: 'A senha do painel mudou. Entre de novo.'
+      };
+      const $ = id => document.getElementById(id);
+      const root = $('agenda');
+      const dialog = $('agendaDialog');
+      let schedule = null;
+      let loadedAt = 0;
+      let failed = false;
+      let day = null;
+      let undo = null;
+      let toastTimer;
+      let busy = false;
+      let view = 'agenda';
+
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+      function local(value) {
+        const p = Object.fromEntries(parts.formatToParts(new Date(value)).map(x => [x.type, x.value]));
+        return { date: `${p.year}-${p.month}-${p.day}`, minute: Number(p.hour) * 60 + Number(p.minute) };
+      }
+      const clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      const length = m => (m >= 60 ? `${Math.floor(m / 60)}h` : '') + (m % 60 ? `${m % 60}${m < 60 ? ' min' : ''}` : '');
+      const dayName = (date, options) => new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC', ...options });
+      const money = value => `CHF ${Number(value).toFixed(2).replace(/\.00$/, '')}`;
+
+      async function api(path, method = 'GET', body, headers = {}) {
+        let response;
+        try {
+          response = await fetch(path, {
+            method,
+            headers: { ...operatorHeaders(Boolean(body)), ...headers },
+            ...(body ? { body: JSON.stringify(body) } : {})
+          });
+        } catch {
+          throw new Error('Sem ligação com o servidor. Nada foi alterado.');
+        }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(ERRORS[result.error] || 'Não deu certo. Tente de novo.');
+        return result;
+      }
+
+      async function loadSchedule() {
+        try {
+          schedule = await api('/api/schedule');
+          failed = false;
+        } catch {
+          failed = true;
+        }
+        loadedAt = Date.now();
+        draw();
+      }
+
+      function toWash(b) {
+        const start = local(b.scheduled_at);
+        const minutes = (b.package?.durationMin || 60) + (b.workflow === 'PICKUP_WASH_RETURN' ? schedule.pickupExtraMinutes : 0);
+        return { b, id: b.id, date: start.date, start: start.minute, end: start.minute + minutes, status: b.status || 'pending', at: Date.parse(b.scheduled_at) };
+      }
+      // The same rule as the server: an unconfirmed booking holds its time only for a few minutes.
+      const holds = b => b.status !== 'cancelled'
+        && (b.status !== 'pending' || b.paymentMode || Date.now() - Date.parse(b.created_at) < schedule.holdMinutes * 60000);
+      const washes = () => allBookings.filter(b => b.scheduled_at && holds(b)).map(toWash).sort((a, b) => a.at - b.at);
+      const dayBlock = date => schedule.blocks.find(b => b.wholeDay && local(b.startsAt).date === date);
+      function timeBlocks(date) {
+        return schedule.blocks.filter(b => !b.wholeDay && local(b.startsAt).date === date).map(b => {
+          const start = local(b.startsAt).minute;
+          return { id: b.id, start, end: start + Math.round((Date.parse(b.endsAt) - Date.parse(b.startsAt)) / 60000) };
+        });
+      }
+      function gaps(list, blocks, from) {
+        const taken = [
+          ...list.map(w => [w.start, w.status === 'done' ? w.start : w.end + schedule.bufferMinutes]),
+          ...blocks.map(b => [b.start, b.end])
+        ].sort((a, b) => a[0] - b[0]);
+        const free = [];
+        let at = from;
+        for (const [start, end] of taken) {
+          if (start > at) free.push([at, Math.min(start, schedule.closeMinute)]);
+          at = Math.max(at, end);
+        }
+        if (at < schedule.closeMinute) free.push([at, schedule.closeMinute]);
+        return free.filter(([start, end]) => end > start);
+      }
+      const mapLink = b => {
+        const target = b.lat != null && b.lng != null ? `${b.lat},${b.lng}` : b.address;
+        return `<a class="ag-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target)}">Abrir no mapa</a>`;
+      };
+
+      function draw() {
+        if (!operatorSecret || view !== 'agenda') return;
+        if (!schedule) {
+          root.innerHTML = `<div class="ag-closed"><p>${failed ? 'Não foi possível carregar a agenda. Toque em Atualizar.' : 'Carregando a agenda...'}</p></div>`;
+          return;
+        }
+        const now = local(Date.now());
+        const days = schedule.days.filter(d => d.date >= now.date);
+        if (!days.some(d => d.date === day)) day = days[0]?.date || now.date;
+        const all = washes();
+        const list = all.filter(w => w.date === day);
+        const shut = dayBlock(day);
+        const weekly = !days.find(d => d.date === day)?.open;
+        const scroll = root.querySelector('.ag-days')?.scrollLeft || 0;
+
+        const strip = days.map((d, i) => {
+          const count = all.filter(w => w.date === d.date).length;
+          const closed = !d.open || dayBlock(d.date);
+          const name = i === 0 && d.date === now.date ? 'Hoje' : i === 1 ? 'Amanhã' : dayName(d.date, { weekday: 'short' }).replace('.', '');
+          return `<button type="button" data-day="${d.date}" class="${closed ? 'off' : ''}" aria-pressed="${d.date === day}">${name}<b>${Number(d.date.slice(8))}</b>${count ? `${count} ${count > 1 ? 'lavagens' : 'lavagem'}` : closed ? 'fechado' : d.date === now.date && now.minute >= schedule.closeMinute ? 'terminou' : 'livre'}</button>`;
+        }).join('');
+
+        const next = all.find(w => w.status !== 'done');
+        let card = '';
+        if (next) {
+          const wait = Math.round((next.at - Date.now()) / 60000);
+          const label = next.status !== 'pending' ? STATUS_LABEL[next.status]
+            : wait < 0 ? 'Próxima lavagem, já passou da hora'
+              : next.date === now.date ? `Próxima lavagem${wait ? `, em ${length(wait)}` : ', agora'}`
+                : `Próxima lavagem, ${dayName(next.date, { weekday: 'long', day: 'numeric', month: 'long' })}`;
+          card = `<div class="ag-next"><p>${escapeHtml(label)}</p><p class="time">${clock(next.start)}</p>
+            <p><b>${escapeHtml(next.b.customer_name)}</b>, ${escapeHtml(next.b.vehicle)}<br>${escapeHtml(next.b.address)}<br>${escapeHtml(next.b.service_name)}, ${money(next.b.total_price)}</p>
+            <div class="ag-row"><button type="button" class="ag-btn main" data-do="step" data-id="${escapeHtml(next.id)}">${NEXT_STEP[next.status][0]}</button>${mapLink(next.b)}</div></div>`;
+        }
+
+        const untimed = allBookings.filter(b => !b.scheduled_at && b.status !== 'done' && b.status !== 'cancelled').length;
+        const total = list.reduce((sum, w) => sum + w.b.total_price, 0);
+        const summary = `<div class="ag-sum"><div><b>${list.length}</b>lavagens no dia</div><div><b>${money(total)}</b>total do dia</div><div><b>${list.length ? clock(Math.max(...list.map(w => w.end)) % 1440) : '–'}</b>fim previsto</div></div>`;
+        const head = `<div class="ag-head"><h2>${dayName(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>${weekly ? '' : `<button type="button" class="ag-btn" data-do="${shut ? 'open' : 'closeDay'}" ${shut ? `data-block="${shut.id}"` : ''}>${shut ? 'Reabrir o dia' : 'Fechar o dia'}</button>`}</div>`;
+
+        let line;
+        if ((shut || weekly) && !list.length) {
+          line = '<div class="ag-closed"><p><b>Fechado</b><br>Os clientes não conseguem marcar neste dia.</p></div>';
+        } else {
+          const blocks = timeBlocks(day);
+          const top = Math.floor(Math.min(schedule.openMinute, ...list.map(w => w.start), ...blocks.map(b => b.start)) / 60) * 60;
+          const bottom = Math.max(schedule.closeMinute, ...list.map(w => w.end), ...blocks.map(b => b.end));
+          const place = (start, end) => `style="top:${(start - top) * PX + 1}px;height:${(end - start) * PX - 3}px"`;
+          line = shut || weekly ? '<p class="ag-note">Fechado para novos clientes. As lavagens já marcadas continuam.</p>' : '';
+          line += `<div class="ag-line" style="height:${(bottom - top + 30) * PX}px">`;
+          for (let t = top; t <= bottom; t += 60) line += `<span class="ag-hour" style="top:${(t - top) * PX}px">${clock(t)}</span>`;
+          list.forEach((w, i) => {
+            const state = w.status !== 'pending' ? `, ${STATUS_LABEL[w.status].toLowerCase()}` : w.b.paymentMode ? '' : ', cliente ainda não confirmou';
+            line += `<button type="button" class="ag-block ag-wash ${w.status === 'done' ? 'done' : ''}" data-wash="${escapeHtml(w.id)}" ${place(w.start, w.end)}><b>${clock(w.start)} ${escapeHtml(w.b.customer_name)}</b><span>${escapeHtml(w.b.address)}</span><span>${escapeHtml(w.b.service_name)}, ${money(w.b.total_price)}${state}</span></button>`;
+            const room = Math.min(w.end + schedule.bufferMinutes, list[i + 1]?.start ?? Infinity);
+            if (w.status !== 'done' && room - w.end >= 15) line += `<div class="ag-gap" ${place(w.end, room)}>${room - w.end} min para guardar e ir ao próximo</div>`;
+          });
+          blocks.forEach(b => {
+            line += `<button type="button" class="ag-block ag-shut" data-do="open" data-block="${b.id}" ${place(b.start, b.end)}><b>${clock(b.start)} Fechado por você</b>${b.end - b.start >= 45 ? '<span>Toque para reabrir</span>' : ''}</button>`;
+          });
+          if (!shut && !weekly) {
+            const step = schedule.stepMinutes;
+            const from = day === now.date ? Math.max(schedule.openMinute, Math.ceil(now.minute / step) * step) : schedule.openMinute;
+            const shortest = Math.min(...schedule.packages.map(p => p.durationMin));
+            for (const [start, end] of gaps(list, blocks, from)) {
+              line += end - start >= shortest
+                ? `<button type="button" class="ag-block ag-free" data-gap="${start},${end}" ${place(start, end)}><b>Livre das ${clock(start)} às ${clock(end)}</b><span>Toque para marcar ou fechar</span></button>`
+                : end - start >= 15 ? `<div class="ag-gap" ${place(start, end)}>Livre, mas curto para uma lavagem</div>` : '';
+            }
+          }
+          if (day === now.date && now.minute >= top && now.minute <= bottom) line += `<div class="ag-now" style="top:${(now.minute - top) * PX}px"><span>${clock(now.minute)}</span></div>`;
+          line += '</div>';
+        }
+        root.innerHTML = `<div class="ag-days" role="group" aria-label="Escolha o dia">${strip}</div>${card}${summary}${untimed ? `<p class="ag-note">${untimed} pedido(s) em aberto sem horário. Veja em Pedidos.</p>` : ''}${head}${line}`;
+        root.querySelector('.ag-days').scrollLeft = scroll;
+      }
+
+      function open(html) {
+        $('agendaBox').innerHTML = `${html}<p class="ag-error" id="agendaError" role="alert" hidden></p><button type="button" class="ag-btn" data-do="back">Voltar</button>`;
+        if (!dialog.open) dialog.showModal();
+      }
+      function fail(error) {
+        if (dialog.open && $('agendaError')) {
+          $('agendaError').textContent = error.message;
+          $('agendaError').hidden = false;
+        } else toast(error.message);
+      }
+      function toast(message, undoAction) {
+        undo = undoAction || null;
+        $('agendaToast').innerHTML = `<span>${escapeHtml(message)}</span>${undo ? '<button type="button" data-do="undo">Desfazer</button>' : ''}`;
+        $('agendaToast').hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { $('agendaToast').hidden = true; }, undo ? 10000 : 6000);
+      }
+      // One change at a time, so a double tap never sends it twice.
+      async function change(work) {
+        if (busy) return;
+        busy = true;
+        try { await work(); } catch (error) { fail(error); } finally { busy = false; }
+      }
+      const find = id => allBookings.find(b => b.id === id);
+      const closeDialog = () => { if (dialog.open) dialog.close(); };
+
+      function showWash(b) {
+        const w = toWash(b);
+        const live = w.status !== 'done' && w.status !== 'cancelled';
+        open(`<h2>${clock(w.start)} ${escapeHtml(b.customer_name)}</h2><dl>
+          <dt>Código</dt><dd>${escapeHtml(b.code || '')}</dd>
+          ${b.customer_phone ? `<dt>Telefone</dt><dd><a href="tel:${escapeHtml(b.customer_phone.replace(/[^+\d]/g, ''))}">${escapeHtml(b.customer_phone)}</a></dd>` : ''}
+          ${b.customer_email ? `<dt>E-mail</dt><dd>${escapeHtml(b.customer_email)}</dd>` : ''}
+          <dt>Carro</dt><dd>${escapeHtml(b.vehicle)}</dd>
+          <dt>Endereço</dt><dd>${escapeHtml(b.address)}</dd>
+          <dt>Pacote</dt><dd>${escapeHtml(b.service_name)}, ${length(w.end - w.start)}${b.workflow === 'PICKUP_WASH_RETURN' ? ', buscar e devolver' : ''}</dd>
+          <dt>Receber</dt><dd>${money(b.total_price)}, no local</dd>
+          <dt>Etapa</dt><dd>${escapeHtml(STATUS_LABEL[w.status])}</dd></dl>
+          ${live ? `<button type="button" class="ag-btn main" data-do="step" data-id="${escapeHtml(b.id)}">${NEXT_STEP[w.status][0]}</button>
+          <div class="ag-row">${mapLink(b)}${w.status === 'pending' ? `<button type="button" class="ag-btn" data-do="move" data-id="${escapeHtml(b.id)}">Mudar horário</button>` : ''}</div>
+          <button type="button" class="ag-btn bad" data-do="cancel" data-id="${escapeHtml(b.id)}">Cancelar lavagem</button>` : ''}`);
+      }
+
+      async function step(b) {
+        const from = b.status;
+        const [, to] = NEXT_STEP[from] || [];
+        if (!to) return;
+        if (to === 'done' && !confirm(`Concluir a lavagem de ${b.customer_name}? Depois não dá para voltar atrás.`)) return;
+        const result = await updateBookingStatus(b.id, to);
+        if (!result.ok) return;
+        closeDialog();
+        toast(`${b.customer_name}: ${STATUS_LABEL[to].toLowerCase()}`, to === 'done' ? null : () => updateBookingStatus(b.id, from));
+      }
+
+      async function showMove(b) {
+        open(`<h2>Novo horário para ${escapeHtml(b.customer_name)}</h2><p>Procurando horários livres...</p>`);
+        const { days } = await api(`/api/schedule/slots?bookingId=${encodeURIComponent(b.id)}`);
+        if (!days.length) return open('<h2>Sem horários livres</h2><p>Não há espaço para esta lavagem nos próximos dias.</p>');
+        const current = local(b.scheduled_at).date;
+        const chosen = days.some(d => d.date === current) ? current : days[0].date;
+        open(`<h2>Novo horário para ${escapeHtml(b.customer_name)}</h2>
+          <label for="agendaDay">Dia<select id="agendaDay">${days.map(d => `<option value="${d.date}" ${d.date === chosen ? 'selected' : ''}>${dayName(d.date, { weekday: 'long', day: 'numeric', month: 'short' })}</option>`).join('')}</select></label>
+          <p>Só aparecem horários em que a lavagem cabe. O cliente não é avisado sozinho.</p><div class="ag-times" id="agendaTimes"></div>`);
+        const fill = () => {
+          const slots = days.find(d => d.date === $('agendaDay').value).slots.filter(s => Date.parse(s) !== Date.parse(b.scheduled_at));
+          $('agendaTimes').innerHTML = slots.map(s => `<button type="button" class="ag-btn" data-do="moveTo" data-id="${escapeHtml(b.id)}" data-at="${s}">${clock(local(s).minute)}</button>`).join('') || '<p>Dia cheio.</p>';
+        };
+        $('agendaDay').onchange = fill;
+        fill();
+      }
+      async function moveTo(b, at) {
+        const before = b.scheduled_at;
+        await api(`/api/bookings/${encodeURIComponent(b.id)}/schedule`, 'PATCH', { scheduledAt: at });
+        const to = local(at);
+        day = to.date;
+        closeDialog();
+        toast(`${b.customer_name} mudou para ${dayName(to.date, { weekday: 'long' })} às ${clock(to.minute)}`, async () => {
+          await api(`/api/bookings/${encodeURIComponent(b.id)}/schedule`, 'PATCH', { scheduledAt: before });
+          day = local(before).date;
+          await loadBookings();
+        });
+        await loadBookings();
+      }
+
+      function showGap(start, end) {
+        const date = day;
+        let place = null;
+        let search;
+        open(`<h2>Livre das ${clock(start)} às ${clock(end)}</h2><form id="agendaForm">
+          <p>Alguém ligou? Marque aqui:</p>
+          <label for="agendaName">Nome<input id="agendaName" required maxlength="160" autocomplete="off"></label>
+          <label for="agendaPhone">Telefone (opcional)<input id="agendaPhone" type="tel" maxlength="30" autocomplete="off"></label>
+          <label for="agendaCar">Carro (opcional)<input id="agendaCar" maxlength="160" autocomplete="off"></label>
+          <label for="agendaAddress">Rua, número e cidade<input id="agendaAddress" required autocomplete="off"></label>
+          <div class="ag-found" id="agendaFound"></div>
+          <div class="ag-row"><label for="agendaPackage">Pacote<select id="agendaPackage">${schedule.packages.filter(p => p.durationMin <= end - start).map(p => `<option value="${p.id}">${escapeHtml(p.name)}, ${length(p.durationMin)}</option>`).join('')}</select></label>
+          <label for="agendaTime">Hora<select id="agendaTime" required></select></label></div>
+          <button class="ag-btn main">Marcar lavagem</button></form>
+          <button type="button" class="ag-btn" data-do="closeTime" data-start="${start}" data-end="${end}">Fechar este horário</button>`);
+        const fillTimes = async () => {
+          const chosen = $('agendaPackage').value;
+          $('agendaTime').innerHTML = '';
+          try {
+            const { days } = await api(`/api/schedule/slots?packageId=${encodeURIComponent(chosen)}`);
+            if ($('agendaPackage')?.value !== chosen) return;
+            const slots = (days.find(d => d.date === date)?.slots || []).filter(s => { const m = local(s).minute; return m >= start && m < end; });
+            $('agendaTime').innerHTML = slots.map(s => `<option value="${s}">${clock(local(s).minute)}</option>`).join('') || '<option value="">não cabe</option>';
+          } catch (error) { fail(error); }
+        };
+        $('agendaPackage').onchange = fillTimes;
+        fillTimes();
+        $('agendaAddress').oninput = () => {
+          place = null;
+          clearTimeout(search);
+          const query = $('agendaAddress').value.trim();
+          $('agendaFound').innerHTML = '';
+          if (query.length < 4) return;
+          search = setTimeout(async () => {
+            try {
+              const { results } = await api(`/api/geocode/search?q=${encodeURIComponent(query)}`);
+              if ($('agendaAddress')?.value.trim() !== query) return;
+              $('agendaFound').innerHTML = results.map((r, i) => `<button type="button" class="ag-btn" data-found="${i}">${escapeHtml(r.label)}</button>`).join('') || '<p>Nenhum endereço encontrado.</p>';
+              $('agendaFound').onclick = event => {
+                const button = event.target.closest('[data-found]');
+                if (!button) return;
+                const { id, ...chosen } = results[Number(button.dataset.found)];
+                place = { ...chosen, label: chosen.label.slice(0, 240) };
+                $('agendaAddress').value = chosen.label;
+                $('agendaFound').innerHTML = '';
+              };
+            } catch (error) { fail(error); }
+          }, 700);
+        };
+        $('agendaForm').onsubmit = event => {
+          event.preventDefault();
+          change(async () => {
+            if (!place) throw new Error('Escolha o endereço na lista que aparece ao escrever.');
+            if (!$('agendaTime').value) throw new Error('Esse pacote não cabe neste espaço.');
+            const name = $('agendaName').value.trim();
+            const phone = $('agendaPhone').value.trim();
+            const { booking } = await api('/api/bookings', 'POST', {
+              customerName: name,
+              ...(phone ? { customerPhone: phone } : {}),
+              vehicleDescription: $('agendaCar').value.trim() || null,
+              addressLine: place.street,
+              selectedPlace: place,
+              packageId: $('agendaPackage').value,
+              scheduledAt: $('agendaTime').value
+            });
+            try {
+              await api(`/api/bookings/${encodeURIComponent(booking.id)}/payment`, 'POST', { mode: 'PAY_ON_SITE' }, { 'Idempotency-Key': `panel-${booking.id}` });
+            } catch (error) {
+              // Never leave a half-made booking behind.
+              await api(`/api/bookings/${encodeURIComponent(booking.id)}/status`, 'PATCH', { status: 'cancelled' }).catch(() => {});
+              throw error;
+            }
+            knownIds?.add(booking.id);
+            closeDialog();
+            toast(`Lavagem de ${name} marcada: ${booking.code}`);
+            await loadBookings();
+          });
+        };
+      }
+
+      async function closeTime(body, message) {
+        const { block } = await api('/api/schedule/blocks', 'POST', body);
+        closeDialog();
+        toast(message, async () => { await api(`/api/schedule/blocks/${block.id}`, 'DELETE'); await loadSchedule(); });
+        await loadSchedule();
+      }
+      async function reopen(id) {
+        const block = schedule.blocks.find(b => b.id === id);
+        if (!block) return;
+        const start = local(block.startsAt);
+        const body = block.wholeDay ? { date: start.date, wholeDay: true } : {
+          date: start.date, startMinute: start.minute,
+          endMinute: start.minute + Math.round((Date.parse(block.endsAt) - Date.parse(block.startsAt)) / 60000)
+        };
+        await api(`/api/schedule/blocks/${id}`, 'DELETE');
+        toast(block.wholeDay ? 'Dia reaberto' : 'Horário reaberto', async () => { await api('/api/schedule/blocks', 'POST', body); await loadSchedule(); });
+        await loadSchedule();
+      }
+
+      function handle(event) {
+        const button = event.target.closest('button');
+        if (!button) return;
+        const data = button.dataset;
+        const booking = data.id && find(data.id);
+        if (data.day) {
+          day = data.day;
+          draw();
+          root.querySelector(`[data-day="${day}"]`)?.focus({ preventScroll: true });
+        } else if (data.wash) {
+          const b = find(data.wash);
+          if (b) showWash(b);
+        } else if (data.gap) showGap(...data.gap.split(',').map(Number));
+        else if (data.do === 'back') closeDialog();
+        else if (data.do === 'undo') { const action = undo; $('agendaToast').hidden = true; if (action) change(action); }
+        else if (data.do === 'open') change(() => reopen(data.block));
+        else if (data.do === 'closeDay') {
+          const count = washes().filter(w => w.date === day && w.status !== 'done').length;
+          change(() => closeTime({ date: day, wholeDay: true }, count ? `Dia fechado. Atenção: ainda há ${count} lavagem(ns) marcada(s)` : 'Dia fechado para clientes'));
+        } else if (data.do === 'closeTime') change(() => closeTime({ date: day, startMinute: Number(data.start), endMinute: Number(data.end) }, 'Horário fechado para clientes'));
+        else if (data.do === 'step' && booking) change(() => step(booking));
+        else if (data.do === 'move' && booking) change(() => showMove(booking));
+        else if (data.do === 'moveTo' && booking) change(() => moveTo(booking, data.at));
+        else if (data.do === 'cancel' && booking) change(async () => {
+          await cancelBooking(booking.id);
+          if (find(booking.id)?.status === 'cancelled') { closeDialog(); toast('Lavagem cancelada, horário livre'); }
+        });
+      }
+      [root, dialog, $('agendaToast')].forEach(element => element.addEventListener('click', handle));
+
+      function setView(next) {
+        view = next;
+        root.hidden = view !== 'agenda';
+        $('orders').hidden = view !== 'orders';
+        document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+        draw();
+      }
+      $('tabs').addEventListener('click', event => { const next = event.target.dataset.view; if (next) setView(next); });
+
+      return {
+        // Bookings come with every update; closed times change rarely, so they are read less often.
+        refresh() {
+          if ($('tabs').hidden) { $('tabs').hidden = false; setView(view); }
+          if (!schedule || Date.now() - loadedAt > 300000) loadSchedule();
+          else draw();
+        },
+        reload() { loadedAt = 0; }
+      };
+    })();
+
     if (operatorSecret) {
       loadBookings().then(({ error }) => {
         if (!error) document.getElementById('operatorAuth').style.display = 'none';
       });
     } else {
-      document.getElementById('list').innerHTML = '<div class="empty">Abra o painel em http://localhost:3000/lavador e conecte com o segredo de operador.</div>';
+      document.getElementById('list').innerHTML = '<div class="empty">Digite a senha do painel para ver os pedidos.</div>';
     }
     // Em segundo plano consulta a cada 60 s: economiza a cota da hospedagem sem perder o alerta.
     let lastPoll = Date.now();

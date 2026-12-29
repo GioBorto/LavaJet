@@ -17,6 +17,7 @@ import {
   getScheduleConfiguration,
   listAvailableDays,
   lockSchedule,
+  operatorConfiguration,
   serviceMinutes,
   type ScheduleConfiguration,
 } from "../../../lib/schedule";
@@ -31,6 +32,8 @@ import {
 const createBookingSchema = z.object({
   customerName: z.string().trim().min(1).max(160),
   customerEmail: z.union([z.string().trim().email().max(254), z.null()]).optional(),
+  // Kept only when the washer writes down a booking taken by phone.
+  customerPhone: z.string().trim().regex(/^\+?[0-9 ()./-]{6,30}$/).optional(),
   packageId: z.string().uuid(),
   vehicleDescription: z.string().trim().max(160).optional().nullable(),
   workflow: z.enum(["MOBILE_WASH", "PICKUP_WASH_RETURN"]).default("MOBILE_WASH"),
@@ -126,6 +129,11 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const byOperator = request.headers.has("authorization");
+  if (byOperator) {
+    const unauthorized = authorizeBookingOperator(request);
+    if (unauthorized) return unauthorized;
+  }
   const clientAddress = getRequestClientAddress(request);
   if (!clientAddress) {
     return Response.json({ error: "client_address_unavailable" }, { status: 400 });
@@ -167,6 +175,7 @@ export async function POST(request: Request): Promise<Response> {
   let schedule: ScheduleConfiguration;
   try {
     schedule = getScheduleConfiguration();
+    if (byOperator) schedule = operatorConfiguration(schedule);
   } catch (error) {
     console.error("Schedule configuration is invalid:", error instanceof Error ? error.message : "");
     return Response.json({ error: "availability_unavailable" }, { status: 503 });
@@ -193,6 +202,9 @@ export async function POST(request: Request): Promise<Response> {
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "NOT_FOUND") {
         return Response.json({ error: "address_not_found" }, { status: 422 });
+      }
+      if (error instanceof Error && "code" in error && error.code === "OUT_OF_REGION") {
+        return Response.json({ error: "out_of_service_area" }, { status: 422 });
       }
       console.error("Server-side address geocoding failed");
       return Response.json({ error: "address_validation_unavailable" }, { status: 503 });
@@ -292,7 +304,12 @@ export async function POST(request: Request): Promise<Response> {
             },
             update: { name: input.customerName },
           })
-        : await transaction.customer.create({ data: { name: input.customerName } });
+        : await transaction.customer.create({
+            data: {
+              name: input.customerName,
+              ...(byOperator && input.customerPhone ? { phone: input.customerPhone } : {}),
+            },
+          });
       const booking = await transaction.booking.create({
         data: {
           code: `LJ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
@@ -330,7 +347,7 @@ export async function POST(request: Request): Promise<Response> {
           bookingId: booking.id,
           fromStatus: null,
           toStatus: BookingStatus.pending,
-          changedBy: "booking_api",
+          changedBy: byOperator ? "booking_operator" : "booking_api",
           notes: "Booking created",
         },
       });

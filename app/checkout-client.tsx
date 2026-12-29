@@ -335,7 +335,12 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         const result = await response.json() as {
           address?: { addressLine?: string; postalCode?: string; city?: string };
           signature?: string;
+          error?: string;
         };
+        if (result.error === "out_of_service_area") {
+          setLocationStatus(t("locationOutside"));
+          return;
+        }
         if (!response.ok || !result.address?.addressLine || !result.signature) {
           throw new Error("reverse_geocoding_failed");
         }
@@ -747,7 +752,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
 
           <div className="location-heading">
             <span className="field-label">{t("serviceAddress")} <span aria-hidden="true">*</span></span>
-            <span className="field-hint">{t("melideArea")}</span>
+            <span className="field-hint">{t("serviceRegion")}</span>
           </div>
           <button className="location-button" type="button" onClick={useCurrentLocation}>
             <span aria-hidden="true">⌖</span>
@@ -907,7 +912,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           {confirmation && (
             <div className="confirmation-card" role="status">
               <strong>{t("confirmationTitle")}</strong>
-              <span>{t("confirmationId")}: {confirmation.booking.id}</span>
+              <span>{t("confirmationId")}: {confirmation.booking.code}</span>
               <span>{t("currentStatus")}: {confirmation.booking.status === "pending" ? t("pendingStatus") : t("confirmedDemoStatus")}</span>
               <span>{t("payOnSiteMessage")}</span>
             </div>

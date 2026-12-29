@@ -1,3 +1,4 @@
+import { isOutsideServiceRegion } from "./service-region";
 import { z } from "zod";
 import { signPlace } from "./place-signature";
 
@@ -56,7 +57,9 @@ export async function handleAddressSearch(
   endpoint.searchParams.set("format", "jsonv2");
   endpoint.searchParams.set("addressdetails", "1");
   endpoint.searchParams.set("countrycodes", "ch");
-  endpoint.searchParams.set("limit", "5");
+  // Prefer Ticino; results from other cantons are dropped below.
+  endpoint.searchParams.set("viewbox", "8.38,46.64,9.17,45.81");
+  endpoint.searchParams.set("limit", "10");
   endpoint.searchParams.set("q", parsedQuery.data.trim());
 
   const controller = new AbortController();
@@ -86,6 +89,7 @@ export async function handleAddressSearch(
       const address = typeof record.address === "object" && record.address !== null
         ? record.address as Record<string, unknown>
         : {};
+      if (isOutsideServiceRegion(address)) return [];
       const lat = Number(record.lat);
       const lng = Number(record.lon);
       if (

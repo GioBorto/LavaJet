@@ -104,7 +104,7 @@ export function businessDate(timestamp: number): string {
 }
 
 /** Converts a wall-clock minute in Zurich to a timestamp, also across daylight saving changes. */
-function businessTime(date: string, minute: number): number {
+export function businessTime(date: string, minute: number): number {
   const wallClock = Date.parse(`${date}T00:00:00Z`) + minute * MINUTE;
   return wallClock - zoneOffset(wallClock - zoneOffset(wallClock));
 }
@@ -155,9 +155,30 @@ export function listAvailableDays(
   return days;
 }
 
-/** Bookings that hold their time: confirmed ones, ones in progress, and recent unconfirmed ones. */
+/** The washer may book or move a wash without the notice asked of customers. */
+export function operatorConfiguration(configuration: ScheduleConfiguration): ScheduleConfiguration {
+  return { ...configuration, minNoticeMinutes: 0 };
+}
+
+/** The dates on offer, each with whether the weekly hours and fixed closures leave it open. */
+export function listCalendarDays(
+  configuration: ScheduleConfiguration,
+  now: number,
+): Array<{ date: string; open: boolean }> {
+  const today = Date.parse(`${businessDate(now)}T00:00:00Z`);
+  return Array.from({ length: configuration.maxDaysAhead + 1 }, (_, offset) => {
+    const day = new Date(today + offset * DAY);
+    const date = day.toISOString().slice(0, 10);
+    return { date, open: configuration.openDays.has(day.getUTCDay()) && !configuration.closedDates.has(date) };
+  });
+}
+
+/**
+ * Times closed by the washer, plus bookings that hold their time: confirmed ones,
+ * ones in progress, and recent unconfirmed ones.
+ */
 export async function findBusyIntervals(
-  database: Pick<Prisma.TransactionClient, "booking">,
+  database: Pick<Prisma.TransactionClient, "booking" | "scheduleBlock">,
   configuration: ScheduleConfiguration,
   now: number,
   ignoredBookingId?: string,
@@ -175,13 +196,18 @@ export async function findBusyIntervals(
     },
     select: { scheduledAt: true, workflow: true, package: { select: { durationMin: true } } },
   });
-  return bookings.flatMap((booking) => booking.scheduledAt
+  const blocks = await database.scheduleBlock.findMany({
+    where: { endsAt: { gt: new Date(now) } },
+    select: { startsAt: true, endsAt: true },
+  });
+  const closed = blocks.map(({ startsAt, endsAt }) => ({ start: startsAt.getTime(), end: endsAt.getTime() }));
+  return closed.concat(bookings.flatMap((booking) => booking.scheduledAt
     ? [busyInterval(
         booking.scheduledAt.getTime(),
         serviceMinutes(booking.package.durationMin, booking.workflow, configuration),
         configuration,
       )]
-    : []);
+    : []));
 }
 
 /** Serializes every decision about slots until the surrounding transaction ends. */

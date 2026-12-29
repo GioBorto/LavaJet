@@ -5,8 +5,8 @@ import WaterBackground from "./water-background";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "LavaJet | Lavaggio auto a Melide",
-  description: "Prenota un lavaggio mobile per la tua auto a Melide e dintorni.",
+  title: "LavaJet | Lavaggio auto in tutto il Ticino",
+  description: "Prenota un lavaggio mobile per la tua auto in tutto il Ticino.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

@@ -1,6 +1,7 @@
 import { BookingEventType, NotificationStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { handleAddressSearch } from "../lib/address-search";
+import { isOutsideServiceRegion } from "../lib/service-region";
 import { isPlaceSignatureValid, signPlace } from "../lib/place-signature";
 import {
   NominatimGeocoderProvider,
@@ -100,6 +101,10 @@ describe("Melide server-side domain", () => {
               },
             },
             { place_id: 456, display_name: "<invalid>", lat: "NaN", lon: "8.9" },
+            {
+              place_id: 789, display_name: "Bahnhofstrasse 1, 8001 Zürich", lat: "47.37", lon: "8.54",
+              address: { road: "Bahnhofstrasse", "ISO3166-2-lvl4": "CH-ZH", country_code: "ch" },
+            },
           ]);
         },
       },
@@ -122,10 +127,19 @@ describe("Melide server-side domain", () => {
     expect(requestUrl?.searchParams.get("format")).toBe("jsonv2");
     expect(requestUrl?.searchParams.get("addressdetails")).toBe("1");
     expect(requestUrl?.searchParams.get("countrycodes")).toBe("ch");
-    expect(requestUrl?.searchParams.get("limit")).toBe("5");
+    expect(requestUrl?.searchParams.get("limit")).toBe("10");
     expect(requestUrl?.searchParams.get("q")).toBe("6815 Melide");
     expect(requestHeaders?.get("user-agent"))
       .toBe("LavaJetDev/1.0 (contato@lavajet.ch)");
+  });
+
+  it("serves the whole canton of Ticino and nothing beyond it", () => {
+    expect(isOutsideServiceRegion({ "ISO3166-2-lvl4": "CH-TI", town: "Airolo", country_code: "ch" })).toBe(false);
+    expect(isOutsideServiceRegion({ state: "Ticino", country_code: "ch" })).toBe(false);
+    expect(isOutsideServiceRegion({ town: "Melide" })).toBe(false);
+    expect(isOutsideServiceRegion({ "ISO3166-2-lvl4": "CH-GR", village: "Roveredo" })).toBe(true);
+    expect(isOutsideServiceRegion({ state: "Zürich", country_code: "ch" })).toBe(true);
+    expect(isOutsideServiceRegion({ city: "Como", country_code: "it" })).toBe(true);
   });
 
   it("invalidates a place signature when any address or coordinate field changes", () => {
@@ -284,7 +298,7 @@ describe("Melide server-side domain", () => {
     ]);
     expect(requestedUrl?.searchParams.get("q")).toBe("6815 Melide");
     expect(requestedUrl?.searchParams.get("countrycodes")).toBe("ch");
-    expect(requestedUrl?.searchParams.get("viewbox")).toBe("8.4,46.3,9.3,45.7");
+    expect(requestedUrl?.searchParams.get("viewbox")).toBe("8.38,46.64,9.17,45.81");
     expect(requestedUrl?.searchParams.get("limit")).toBe("5");
   });
 

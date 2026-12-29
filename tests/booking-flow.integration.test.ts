@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { businessDate } from "../lib/schedule";
 
 // Opt-in: needs a disposable, migrated and seeded database. It never falls back to DATABASE_URL.
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -9,6 +10,11 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
   let bookings: typeof import("../app/api/bookings/route");
   let payment: typeof import("../app/api/bookings/[id]/payment/route");
   let status: typeof import("../app/api/bookings/[id]/status/route");
+  let schedule: typeof import("../app/api/schedule/route");
+  let slots: typeof import("../app/api/schedule/slots/route");
+  let blocks: typeof import("../app/api/schedule/blocks/route");
+  let block: typeof import("../app/api/schedule/blocks/[id]/route");
+  let move: typeof import("../app/api/bookings/[id]/schedule/route");
   let reverse: typeof import("../app/api/geocode/reverse/route");
   let signPlace: typeof import("../lib/place-signature")["signPlace"];
   let prisma: typeof import("../lib/prisma")["prisma"];
@@ -76,6 +82,11 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     bookings = await import("../app/api/bookings/route");
     payment = await import("../app/api/bookings/[id]/payment/route");
     status = await import("../app/api/bookings/[id]/status/route");
+    schedule = await import("../app/api/schedule/route");
+    slots = await import("../app/api/schedule/slots/route");
+    blocks = await import("../app/api/schedule/blocks/route");
+    block = await import("../app/api/schedule/blocks/[id]/route");
+    move = await import("../app/api/bookings/[id]/schedule/route");
     reverse = await import("../app/api/geocode/reverse/route");
     ({ signPlace } = await import("../lib/place-signature"));
     ({ prisma } = await import("../lib/prisma"));
@@ -85,6 +96,7 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
   // Each test starts with an empty agenda in the disposable database.
   beforeEach(async () => {
     await prisma.booking.updateMany({ data: { status: "cancelled" } });
+    await prisma.scheduleBlock.deleteMany();
   });
 
   afterAll(async () => {
@@ -244,6 +256,104 @@ describe.skipIf(!testDatabaseUrl)("booking flow against PostgreSQL", () => {
     expect((await confirmBooking(second.id)).status).toBe(200);
     expect((await create({ scheduledAt, replacesBookingId: second.id })).status).toBe(409);
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: second.id } })).status).toBe("pending");
+  });
+
+  const dateOf = (slot: string) => businessDate(Date.parse(slot));
+  const minuteOf = (slot: string) => {
+    const [hour, minute] = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit",
+    }).format(new Date(slot)).split(":").map(Number);
+    return hour * 60 + minute;
+  };
+  const close = (body: unknown, headers: Record<string, string> = operator) => blocks.POST(json("POST", body, headers));
+
+  it("closes a day or a time to customers and opens it again", async () => {
+    const [slot] = (await freeSlots()).slice(-1);
+    const date = dateOf(slot);
+    expect((await close({ date, wholeDay: true }, { "Content-Type": "application/json" })).status).toBe(401);
+    for (const body of [{ date: "2027-02-31", wholeDay: true }, { date, startMinute: 600, endMinute: 600 }, { date }]) {
+      expect((await close(body)).status).toBe(400);
+    }
+    expect((await close({ date: "2020-01-02", wholeDay: true })).status).toBe(422);
+
+    const day = await (await close({ date, wholeDay: true })).json();
+    expect((await (await close({ date, wholeDay: true })).json()).block.id).toBe(day.block.id);
+    expect((await freeSlots()).some((free) => dateOf(free) === date)).toBe(false);
+    expect((await create({ scheduledAt: slot })).status).toBe(409);
+    const listed = await (await schedule.GET(new Request("http://localhost/api/schedule", { headers: operator }))).json();
+    expect(listed.blocks).toMatchObject([{ id: day.block.id, wholeDay: true }]);
+    await block.DELETE(new Request("http://localhost/api", { method: "DELETE", headers: operator }), params(day.block.id));
+    expect(await freeSlots()).toContain(slot);
+
+    // Lunch from 12:00 to 13:00: a 90 minute wash ends, with its buffer, by noon or starts at 13:00.
+    await close({ date, startMinute: 720, endMinute: 780 });
+    const minutes = (await freeSlots()).filter((free) => dateOf(free) === date).map(minuteOf);
+    expect(minutes).toContain(600);
+    expect(minutes).toContain(780);
+    expect(minutes.filter((minute) => minute > 600 && minute < 780)).toEqual([]);
+  });
+
+  it("does not confirm a held booking after the washer closes that time", async () => {
+    const [scheduledAt] = await freeSlots();
+    const { booking } = await (await create({ scheduledAt })).json();
+    await close({ date: dateOf(scheduledAt), wholeDay: true });
+    expect((await confirmBooking(booking.id)).status).toBe(409);
+  });
+
+  it("moves a wash only to a free time and only before it starts", async () => {
+    const free = await freeSlots();
+    const [first, other] = [free[0], free[free.length - 1]];
+    const one = (await (await create({ scheduledAt: first })).json()).booking;
+    const two = (await (await create({ scheduledAt: other })).json()).booking;
+    await confirmBooking(one.id);
+    await confirmBooking(two.id);
+    const moveTo = (id: string, scheduledAt: string, headers: Record<string, string> = operator) =>
+      move.PATCH(json("PATCH", { scheduledAt }, headers), params(id));
+
+    expect((await moveTo(one.id, other, { "Content-Type": "application/json" })).status).toBe(401);
+    expect((await moveTo(one.id, other)).status).toBe(409);
+    const offered = await (await slots.GET(
+      new Request(`http://localhost/api/schedule/slots?bookingId=${one.id}`, { headers: operator }),
+    )).json() as { days: Array<{ slots: string[] }> };
+    const choices = offered.days.flatMap((day) => day.slots);
+    expect(choices).toContain(first);
+    expect(choices).not.toContain(other);
+    const target = choices.find((slot) => Date.parse(slot) > Date.parse(first) + 3 * 3_600_000)!;
+    expect((await moveTo(one.id, target)).status).toBe(200);
+    expect(await freeSlots()).toContain(first);
+    expect(await freeSlots()).not.toContain(target);
+
+    await status.PATCH(json("PATCH", { status: "on_the_way" }, operator), params(one.id));
+    expect((await moveTo(one.id, first)).status).toBe(409);
+  });
+
+  it("books by phone for the washer, without the notice asked of customers", async () => {
+    const response = await create({ customerPhone: "+41 79 000 00 00" });
+    expect((await prisma.customer.findUniqueOrThrow({
+      where: { id: (await response.json()).booking.customerId },
+    })).phone).toBeNull();
+    const place = { street: "Via Lugano 1", postcode: "6815", city: "Melide", lat: 45.953, lng: 8.957 };
+    process.env.BOOKING_MIN_NOTICE_HOURS = "72";
+    try {
+      const { days } = await (await slots.GET(
+        new Request(`http://localhost/api/schedule/slots?packageId=${packageId}`, { headers: operator }),
+      )).json() as { days: Array<{ slots: string[] }> };
+      const soon = days.flatMap((day) => day.slots)[0];
+      expect(await freeSlots()).not.toContain(soon);
+      const body = {
+        customerName: "Ana", customerPhone: "+41 79 000 00 00", packageId, scheduledAt: soon,
+        addressLine: place.street, selectedPlace: { label: "Via Lugano 1, Melide", ...place, signature: signPlace(place) },
+      };
+      const post = (headers: Record<string, string>) =>
+        bookings.POST(json("POST", body, { "x-real-ip": "192.0.2.11", ...headers }));
+      expect((await post({})).status).toBe(409);
+      expect((await post({ Authorization: "Bearer wrong" })).status).toBe(401);
+      const made = await post(operator);
+      expect(made.status).toBe(201);
+      expect((await made.json()).booking.customer.phone).toBe("+41 79 000 00 00");
+    } finally {
+      delete process.env.BOOKING_MIN_NOTICE_HOURS;
+    }
   });
 
   it("keeps row level security enabled on every application table", async () => {
