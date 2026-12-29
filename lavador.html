@@ -695,7 +695,7 @@
         const untimed = allBookings.filter(b => !b.scheduled_at && b.status !== 'done' && b.status !== 'cancelled').length;
         const total = list.reduce((sum, w) => sum + w.b.total_price, 0);
         const summary = `<div class="ag-sum"><div><b>${list.length}</b>lavagens no dia</div><div><b>${money(total)}</b>total do dia</div><div><b>${list.length ? clock(Math.max(...list.map(w => w.end)) % 1440) : '–'}</b>fim previsto</div></div>`;
-        const head = `<div class="ag-head"><h2>${dayName(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>${weekly ? '' : `<button type="button" class="ag-btn" data-do="${shut ? 'open' : 'closeDay'}" ${shut ? `data-block="${shut.id}"` : ''}>${shut ? 'Reabrir o dia' : 'Fechar o dia'}</button>`}</div>`;
+        const head = `<div class="ag-head"><h2>${dayName(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>${weekly ? '' : `<button type="button" class="ag-btn" data-do="${shut ? 'open' : 'closeMenu'}" ${shut ? `data-block="${shut.id}"` : ''}>${shut ? 'Reabrir o dia' : 'Fechar horário'}</button>`}</div>`;
 
         let line;
         if ((shut || weekly) && !list.length) {
@@ -822,7 +822,9 @@
         const date = day;
         let place = null;
         let search;
-        open(`<h2>Livre das ${clock(start)} às ${clock(end)}</h2><form id="agendaForm">
+        open(`<h2>Livre das ${clock(start)} às ${clock(end)}</h2>
+          <button type="button" class="ag-btn" data-do="closeMenu" data-start="${start}" data-end="${end}">Fechar horário</button>
+          <form id="agendaForm">
           <p>Alguém ligou? Marque aqui:</p>
           <label for="agendaName">Nome<input id="agendaName" required maxlength="160" autocomplete="off"></label>
           <label for="agendaPhone">Telefone (opcional)<input id="agendaPhone" type="tel" maxlength="30" autocomplete="off"></label>
@@ -831,8 +833,7 @@
           <div class="ag-found" id="agendaFound"></div>
           <div class="ag-row"><label for="agendaPackage">Pacote<select id="agendaPackage">${schedule.packages.filter(p => p.durationMin <= end - start).map(p => `<option value="${p.id}">${escapeHtml(p.name)}, ${length(p.durationMin)}</option>`).join('')}</select></label>
           <label for="agendaTime">Hora<select id="agendaTime" required></select></label></div>
-          <button class="ag-btn main">Marcar lavagem</button></form>
-          <button type="button" class="ag-btn" data-do="closeTime" data-start="${start}" data-end="${end}">Fechar este horário</button>`);
+          <button class="ag-btn main">Marcar lavagem</button></form>`);
         const fillTimes = async () => {
           const chosen = $('agendaPackage').value;
           $('agendaTime').innerHTML = '';
@@ -898,6 +899,34 @@
         };
       }
 
+      // Closes only the chosen hours; the whole day has its own button.
+      function showClose(start, end) {
+        const step = schedule.stepMinutes;
+        const marks = [start];
+        for (let t = (Math.floor(start / step) + 1) * step; t < end; t += step) marks.push(t);
+        marks.push(end);
+        const options = (list, chosen) => list.map(t => `<option value="${t}" ${t === chosen ? 'selected' : ''}>${clock(t)}</option>`).join('');
+        open(`<h2>Fechar horário</h2><p>${dayName(day, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          ${end > start ? `<div class="ag-row"><label for="agendaFrom">Das<select id="agendaFrom">${options(marks.slice(0, -1), start)}</select></label>
+          <label for="agendaUntil">Até<select id="agendaUntil"></select></label></div>
+          <button type="button" class="ag-btn main" data-do="closeTime" id="agendaClose"></button>` : ''}
+          <button type="button" class="ag-btn" data-do="closeDay">Fechar o dia inteiro</button>`);
+        if (end <= start) return;
+        const label = () => {
+          const from = Number($('agendaFrom').value), until = Number($('agendaUntil').value);
+          $('agendaClose').textContent = `Fechar das ${clock(from)} às ${clock(until)}, ${length(until - from)}`;
+        };
+        let duration = 60;
+        const fillUntil = () => {
+          const from = Number($('agendaFrom').value);
+          const later = marks.filter(t => t > from);
+          $('agendaUntil').innerHTML = options(later, later.find(t => t >= from + duration) ?? end);
+          label();
+        };
+        $('agendaFrom').onchange = fillUntil;
+        $('agendaUntil').onchange = () => { duration = Number($('agendaUntil').value) - Number($('agendaFrom').value); label(); };
+        fillUntil();
+      }
       async function closeTime(body, message) {
         const { block } = await api('/api/schedule/blocks', 'POST', body);
         closeDialog();
@@ -933,10 +962,20 @@
         else if (data.do === 'back') closeDialog();
         else if (data.do === 'undo') { const action = undo; $('agendaToast').hidden = true; if (action) change(action); }
         else if (data.do === 'open') change(() => reopen(data.block));
-        else if (data.do === 'closeDay') {
+        else if (data.do === 'closeMenu') {
+          const now = local(Date.now());
+          const from = day === now.date ? Math.max(schedule.openMinute, Math.floor(now.minute / schedule.stepMinutes) * schedule.stepMinutes) : schedule.openMinute;
+          showClose(Number(data.start ?? from), Number(data.end ?? schedule.closeMinute));
+        } else if (data.do === 'closeDay') {
           const count = washes().filter(w => w.date === day && w.status !== 'done').length;
           change(() => closeTime({ date: day, wholeDay: true }, count ? `Dia fechado. Atenção: ainda há ${count} lavagem(ns) marcada(s)` : 'Dia fechado para clientes'));
-        } else if (data.do === 'closeTime') change(() => closeTime({ date: day, startMinute: Number(data.start), endMinute: Number(data.end) }, 'Horário fechado para clientes'));
+        } else if (data.do === 'closeTime') change(async () => {
+          const startMinute = Number($('agendaFrom').value), endMinute = Number($('agendaUntil').value);
+          const overlaps = w => w.start < endMinute && w.end > startMinute;
+          if (timeBlocks(day).some(overlaps)) throw new Error('Parte deste horário já está fechada. Escolha outro.');
+          const count = washes().filter(w => w.date === day && w.status !== 'done' && overlaps(w)).length;
+          await closeTime({ date: day, startMinute, endMinute }, `Fechado das ${clock(startMinute)} às ${clock(endMinute)}${count ? `. Atenção: ainda há ${count} lavagem(ns) marcada(s)` : ''}`);
+        });
         else if (data.do === 'step' && booking) change(() => step(booking));
         else if (data.do === 'move' && booking) change(() => showMove(booking));
         else if (data.do === 'moveTo' && booking) change(() => moveTo(booking, data.at));
