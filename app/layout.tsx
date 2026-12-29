@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import WaterBackground from "./water-background";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="it">
-      <body>{children}</body>
+      <body>
+        <WaterBackground />
+        {children}
+      </body>
     </html>
   );
 }
