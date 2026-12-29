@@ -2,7 +2,7 @@
   color-scheme: light;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #102138;
-  background: #bfe6f8;
+  background: var(--water-mid);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -203,23 +203,28 @@ input::placeholder, textarea::placeholder { color: #9aa7b6; }
 @keyframes bubble-rise { from { translate: 0 30px; } to { translate: 0 -60px; } }
 
 /* Water behind the page: layers move by different amounts, the content does not. */
-.water { --shift-x: 0; --shift-y: 0; --shift-scroll: 0px; position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(180deg, #d9f3fd 0%, #a6dcf6 48%, #56b6ea 100%); pointer-events: none; }
-.water-light { position: absolute; inset: -25%; background: radial-gradient(32% 26% at 26% 28%, #ffffffb3, transparent), radial-gradient(28% 24% at 74% 46%, #7ff0e680, transparent), radial-gradient(34% 26% at 40% 78%, #2f8fe06b, transparent); animation: water-light 16s ease-in-out infinite alternate; }
+.water { --shift-x: 0; --shift-y: 0; --shift-scroll: 0px; position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(180deg, var(--water-top) 0%, var(--water-mid) 48%, var(--water-deep) 100%); pointer-events: none; }
+.water-light { position: absolute; inset: -25%; background: radial-gradient(32% 26% at 26% 28%, #ffffffb3, transparent), radial-gradient(28% 24% at 74% 46%, var(--water-tint), transparent), radial-gradient(34% 26% at 40% 78%, #2f8fe06b, transparent); opacity: var(--water-glow); animation: water-light 16s ease-in-out infinite alternate; }
 .water-layer { position: absolute; inset: 0 -6%; height: 160%; will-change: transform; }
 .water-far { transform: translate3d(calc(var(--shift-x) * -7px), calc(var(--shift-y) * -7px + var(--shift-scroll) * .05), 0); opacity: .65; }
 .water-mid { transform: translate3d(calc(var(--shift-x) * -19px), calc(var(--shift-y) * -19px + var(--shift-scroll) * .13), 0); opacity: .8; }
 .water-near { transform: translate3d(calc(var(--shift-x) * -40px), calc(var(--shift-y) * -40px + var(--shift-scroll) * .26), 0); }
 .water-layer i { position: absolute; border: 1px solid #ffffffb3; border-radius: 50%; background: radial-gradient(circle at 31% 27%, #fff 0 7%, #ffffff73 9%, transparent 32%), radial-gradient(circle at 60% 66%, transparent 48%, #ffffff8c 72%); box-shadow: 0 8px 20px #1579bd24; animation: water-float 9s ease-in-out infinite alternate; }
-.water-wave { position: absolute; bottom: -24px; left: 0; width: 200%; height: 130px; }
-.water-wave svg { display: block; width: 100%; height: 100%; }
-.water-wave-back { height: 162px; color: #2f98dd; opacity: .45; animation: water-wave 19s linear infinite reverse; }
-.water-wave-front { color: #1678cf; opacity: .5; animation: water-wave 12s linear infinite; }
+.water-wave { position: absolute; right: 0; bottom: -60px; left: 0; opacity: .34; transform: translate3d(calc(var(--shift-x) * var(--depth) * -1px), calc(var(--shift-y) * var(--depth) * -1px), 0); }
+.water-wave > div { position: absolute; inset: 0 auto 0 -10%; width: 240%; animation: water-wave 24s linear infinite; }
+.water-wave > div::after { position: absolute; inset: 0; background: currentColor; content: ""; }
+.water-wave svg { position: absolute; right: 0; bottom: calc(100% - 1px); left: 0; display: block; width: 100%; }
 .water-wave path { fill: currentColor; }
+.water-wave .wave-crest { fill: none; stroke: #fff; stroke-opacity: .75; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.wave-tint { color: var(--wave-tint); }
+.wave-deep { color: var(--water-deep); }
+.wave-back { color: var(--wave-back); }
+.wave-front { opacity: .62; color: var(--wave-front); }
 @keyframes water-light { from { transform: translate3d(-4%, -3%, 0) rotate(-3deg); } to { transform: translate3d(5%, 4%, 0) rotate(4deg); } }
 @keyframes water-float { from { transform: translate3d(0, 14px, 0); } to { transform: translate3d(9px, -18px, 0); } }
 @keyframes water-wave { to { transform: translate3d(-50%, 0, 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .water-light, .water-layer i, .water-wave { animation: none; }
+  .water-light, .water-layer i, .water-wave > div { animation: none; }
 }
 
 /* The water only tints the cards, so the text stays readable. */
@@ -235,3 +240,23 @@ input::placeholder, textarea::placeholder { color: #9aa7b6; }
   .stepper { margin: 38px 0 26px; }
   .page-footer { margin-top: 34px; }
 }
+
+/* Water tones by time of day (lib/daytime.ts). Registered as colours so they can fade. */
+@property --water-top { syntax: "<color>"; inherits: true; initial-value: #d9f3fd; }
+@property --water-mid { syntax: "<color>"; inherits: true; initial-value: #a6dcf6; }
+@property --water-deep { syntax: "<color>"; inherits: true; initial-value: #56b6ea; }
+:root { --water-top: #d9f3fd; --water-mid: #a6dcf6; --water-deep: #56b6ea; --water-tint: #7ff0e680; --wave-tint: #4fd3dc; --water-glow: 1; --wave-back: #2f98dd; --wave-front: #1678cf; --on-water: #12345a; --on-water-accent: #0f58b8; }
+:root[data-water-fade] { transition: --water-top 3s, --water-mid 3s, --water-deep 3s; }
+:root[data-water-fade] :is(.water-light, .water-wave) { transition: opacity 3s, color 3s; }
+:root[data-daytime="dawn"] { --water-top: #f3eefb; --water-mid: #c4d6f5; --water-deep: #82aee6; --water-tint: #ffd9c880; --wave-tint: #a9b9ef; --wave-back: #6a9cdf; --wave-front: #4a7fcf; }
+:root[data-daytime="midday"] { --water-top: #c4eeff; --water-mid: #7fd3f8; --water-deep: #22a0e6; --water-tint: #6ff5e299; --wave-tint: #2fd0dd; --wave-back: #1488d8; --wave-front: #0a69c2; }
+:root[data-daytime="afternoon"] { --water-top: #cfe6fb; --water-mid: #8dc0ee; --water-deep: #3b82cf; --water-tint: #a9dcf580; --wave-tint: #5fb3dc; --wave-back: #2b71bf; --wave-front: #1a57a3; }
+:root[data-daytime="dusk"] { --water-top: #27457f; --water-mid: #2d5a9e; --water-deep: #1b3f7d; --water-tint: #8f7fe066; --wave-tint: #5a63b8; --water-glow: .34; --wave-back: #3f74c0; --wave-front: #16336b; }
+:root[data-daytime="night"] { --water-top: #0a1c3d; --water-mid: #0f2f5e; --water-deep: #0a2047; --water-tint: #2fb9d066; --wave-tint: #17648f; --water-glow: .22; --wave-back: #1f56a0; --wave-front: #0a2a5c; }
+:root:is([data-daytime="dusk"], [data-daytime="night"]) { --on-water: #f4f9ff; --on-water-accent: #a9d2ff; }
+:root:is([data-daytime="dusk"], [data-daytime="night"]) .water-layer i { opacity: .62; }
+.brand { color: var(--on-water); }
+.brand-mark { color: var(--on-water-accent); }
+/* Waves of any tone can pass behind this title. */
+.workflow-heading { margin: 0 0 14px; padding: 12px 15px; border-radius: 16px; background: #ffffffe0; }
+.workflow-heading .step-kicker { margin-bottom: 4px; color: #0f58b8; }
