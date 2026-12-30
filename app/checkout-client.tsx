@@ -247,6 +247,13 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   useEffect(() => () => transitionTimers.current.forEach((timer) => window.clearTimeout(timer)), []);
 
   /** Swaps the page while the car animation hides it; instantly for people who prefer less motion. */
+  // Once booked, bring the clean car and the code into view.
+  useEffect(() => {
+    if (!confirmation) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    stageRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  }, [confirmation]);
+
   function changeStep(nextStep: number, applyChanges?: () => void) {
     if (transitioning.current) return;
     const swap = () => {
