@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Car from "./car";
 import CarTransition from "./car-transition";
 import {
   resolveLocale,
@@ -97,9 +98,7 @@ function messageForBookingError(code: string, t: (key: TranslationKey) => string
     case "pricing_configuration_missing":
     case "distance_calculation_failed":
     case "address_validation_unavailable":
-      return code === "pricing_configuration_missing"
-        ? t("pricingConfigMissing")
-        : t("pricingUnavailable");
+      return t("pricingUnavailable");
     case "rate_limit_exceeded":
       return t("rateLimited");
     default:
@@ -133,9 +132,6 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [customerEmail, setCustomerEmail] = useState("");
   const [vehicleDescription, setVehicleDescription] = useState("");
   const [addressLine, setAddressLine] = useState("");
-  const [street, setStreet] = useState("");
-  const [postcode, setPostcode] = useState("");
-  const [city, setCity] = useState("");
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [suggestionStatus, setSuggestionStatus] = useState("");
@@ -154,7 +150,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [transition, setTransition] = useState<"forward" | "back" | null>(null);
   const transitioning = useRef(false);
   const transitionTimers = useRef<number[]>([]);
-  const stepperRef = useRef<HTMLOListElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const selectedPackage = packages.find((item) => item.id === selectedPackageId);
   const quickPackages = useMemo(() => recommendPackages(packages), [packages]);
@@ -164,8 +160,14 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     { style: "currency", currency: "CHF" },
   ), [localeTag]);
   // Always the time in Ticino, wherever the customer's phone is set to.
-  const dayFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
-    timeZone: "Europe/Zurich", weekday: "short", day: "numeric", month: "short",
+  const weekdayFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
+    timeZone: "Europe/Zurich", weekday: "short",
+  }), [localeTag]);
+  const longDayFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
+    timeZone: "Europe/Zurich", weekday: "long", day: "numeric", month: "long",
+  }), [localeTag]);
+  const monthFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
+    timeZone: "Europe/Zurich", month: "short",
   }), [localeTag]);
   const timeFormat = useMemo(() => new Intl.DateTimeFormat(localeTag, {
     timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -181,7 +183,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
 
   useEffect(() => {
     const query = addressLine.trim();
-    if (step !== 0 || selectedPlace || query.length < 3) {
+    if (step !== 1 || selectedPlace || query.length < 3) {
       setAddressSuggestions([]);
       setSuggestionStatus("");
       return;
@@ -250,7 +252,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     const swap = () => {
       applyChanges?.();
       setStep(nextStep);
-      window.requestAnimationFrame(() => stepperRef.current?.scrollIntoView({ block: "start" }));
+      window.requestAnimationFrame(() => stageRef.current?.scrollIntoView({ block: "start" }));
     };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       swap();
@@ -285,16 +287,10 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     if (recommendedPackage) setSelectedPackageId(recommendedPackage.id);
     setStep(0);
     setError("");
-    window.requestAnimationFrame(() => {
-      document.getElementById("checkout-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
   }
 
   function chooseAddress(suggestion: AddressSuggestion) {
     setAddressLine(suggestion.label);
-    setStreet(suggestion.street);
-    setPostcode(suggestion.postcode);
-    setCity(suggestion.city);
     setSelectedPlace({
       label: suggestion.label,
       street: suggestion.street,
@@ -306,18 +302,20 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     });
     setAddressSuggestions([]);
     setSuggestionStatus("");
-    setLocationStatus(`${t("addressSelected")}: ${suggestion.label}`);
+    setLocationStatus("");
     setError("");
+  }
+
+  function changeAddress() {
+    setSelectedPlace(null);
+    window.requestAnimationFrame(() => document.getElementById("address")?.focus());
   }
 
   function useCurrentLocation() {
     setError("");
     setLocationStatus(t("gettingLocation"));
     setAddressLine("");
-    setStreet("");
     setSelectedPlace(null);
-    setPostcode("");
-    setCity("");
     setAddressSuggestions([]);
     if (!navigator.geolocation) {
       setLocationStatus(t("locationUnavailable"));
@@ -352,9 +350,6 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           [postcode, addressCity].filter(Boolean).join(" "),
         ].filter(Boolean).join(", ");
         setAddressLine(label);
-        setStreet(streetAddress);
-        setPostcode(postcode);
-        setCity(addressCity);
         setSelectedPlace({
           ...nextCoordinates,
           label,
@@ -363,11 +358,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           city: addressCity,
           signature: result.signature,
         });
-        const formattedAddress = [
-          streetAddress,
-          [postcode, addressCity].filter(Boolean).join(" "),
-        ].filter(Boolean).join(", ");
-        setLocationStatus(`${t("addressFound")}: ${formattedAddress}`);
+        setLocationStatus("");
       } catch {
         setLocationStatus(t("formatAddressFailed"));
       }
@@ -382,47 +373,38 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 });
   }
 
-  function continueToEmail(event: FormEvent<HTMLFormElement>) {
+  function continueToDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    if (!selectedPackageId || !selectedPackage) {
-      setError(t("choosePackageError"));
+    if (!selectedPackage) setError(t("choosePackageError"));
+    else if (!scheduledAt) setError(t("chooseSlotError"));
+    else changeStep(1);
+  }
+
+  async function createBooking(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || transitioning.current) return;
+    setError("");
+    const email = customerEmail.trim();
+    if (!selectedPlace) {
+      setError(t("chooseAddressError"));
+      document.getElementById("address")?.focus();
       return;
     }
-    if (!scheduledAt) {
-      setError(t("chooseSlotError"));
+    if (selectedPlace.street.trim().length < 4) {
+      setError(t("completeAddressError"));
       return;
     }
     if (!customerName.trim()) {
       setError(t("enterNameError"));
       return;
     }
-    if (!selectedPlace?.street.trim() || selectedPlace.street.trim().length < 4) {
-      setError(t("completeAddressError"));
-      return;
-    }
-    if (!selectedPlace) {
-      setError(t("chooseAddressError"));
-      return;
-    }
-    changeStep(1);
-  }
-
-  async function createBooking(skipEmail: boolean) {
-    if (transitioning.current) return;
-    setError("");
-    const email = skipEmail ? "" : customerEmail.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError(t("emailInvalid"));
       return;
     }
     if (!selectedPackage) {
       setError(t("choosePackageError"));
-      setStep(0);
-      return;
-    }
-    if (!selectedPlace) {
-      setError(t("chooseAddressError"));
       setStep(0);
       return;
     }
@@ -436,8 +418,8 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           customerEmail: email || null,
           vehicleDescription: vehicleDescription.trim() || null,
           addressLine: selectedPlace.street,
-          postalCode: postcode || undefined,
-          city: city || undefined,
+          postalCode: selectedPlace.postcode || undefined,
+          city: selectedPlace.city || undefined,
           selectedPlace,
           packageId: selectedPackage.id,
           workflow,
@@ -491,7 +473,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           quote_changed: "quoteChanged",
           out_of_service_area: "locationOutside",
           package_unavailable: "packageUnavailable",
-          pricing_configuration_missing: "pricingConfigMissing",
+          pricing_configuration_missing: "pricingUnavailable",
           booking_confirmation_conflict: "confirmationConflict",
           idempotency_key_conflict: "confirmationConflict",
         };
@@ -525,19 +507,35 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     }
   }
 
+  const durationLabel = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return `${t("minutesApprox")} ${[hours ? `${hours} h` : "", rest ? `${rest} min` : ""].filter(Boolean).join(" ")}`;
+  };
+  const placeLine = (place: { street: string; postcode: string; city: string }) => [
+    place.street === place.city ? "" : place.street,
+    [place.postcode, place.city].filter(Boolean).join(" "),
+  ].filter(Boolean).join(", ");
+  // The car in the picture gets cleaner with every step, and is spotless once the wash is booked.
+  const dirt = confirmation ? 0 : Math.max(1, Math.min(
+    workflow === "PICKUP_WASH_RETURN" ? 4 : 2,
+    4 - step - (scheduledAt ? 1 : 0),
+  ));
+  const conditions = [
+    { id: "MOBILE_WASH", name: t("lightCar"), text: t("mobileWorkflowDescription"), ready: quickPackages.mobile },
+    { id: "PICKUP_WASH_RETURN", name: t("dirtyCar"), text: t("pickupWorkflowDescription"), ready: quickPackages.pickup },
+  ] as const;
+  const errorMessage = error && <p className="alert" role="alert">{error}</p>;
+
   return (
-    <main className="checkout-shell">
-      {transition && <CarTransition direction={transition} />}
-      <header className="brand-header">
-        <a className="brand" href="/" aria-label={t("brandLabel")}>
-          <span className="brand-mark" aria-hidden="true">✦</span>
-          LavaJet
-        </a>
-        <nav className="locale-switcher" aria-label={t("languageLabel")}>
+    <main className="page">
+      {transition && <CarTransition direction={transition} dirt={dirt} />}
+      <header className="top">
+        <a className="brand" href="/" aria-label={t("brandLabel")}>LavaJet</a>
+        <nav className="languages" aria-label={t("languageLabel")}>
           {supportedLocales.map((supportedLocale) => (
             <button
               aria-pressed={locale === supportedLocale}
-              className={locale === supportedLocale ? "active" : ""}
               key={supportedLocale}
               onClick={() => setLocale(resolveLocale(supportedLocale))}
               type="button"
@@ -548,416 +546,268 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
         </nav>
       </header>
 
-      <section className="hero-card" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <div>
-            <p className="eyebrow">{t("eyebrow")}</p>
-            <h1 id="hero-title">
-              {workflow === "MOBILE_WASH" ? t("mobileTitle") : t("pickupTitle")}
-            </h1>
-            <p className="hero-description">
-              {workflow === "MOBILE_WASH"
-                ? t("mobileDescription")
-                : t("pickupDescription")}
-            </p>
-          </div>
-          <span className="availability"><span aria-hidden="true" /> {t("available")}</span>
-        </div>
-        <nav className="quick-links" aria-label={t("quickInfo")}>
-          <a href="#packages">{t("packagesLink")} <span aria-hidden="true">↘</span></a>
-          <a href="#service-modes">{t("optionsLink")} <span aria-hidden="true">↘</span></a>
-        </nav>
+      <section className="intro" aria-labelledby="page-title">
+        <h1 id="page-title">{workflow === "MOBILE_WASH" ? t("mobileTitle") : t("pickupTitle")}</h1>
+        <p>{workflow === "MOBILE_WASH" ? t("mobileDescription") : t("pickupDescription")}</p>
+        <div className="stage" ref={stageRef}><Car dirt={dirt} /></div>
       </section>
 
-      <section className="workflow-section" id="prices" aria-labelledby="workflow-heading">
-        <div className="workflow-heading">
-          <div>
-            <p className="step-kicker">{t("quickChoice")}</p>
-            <h2 id="workflow-heading">{t("carCondition")}</h2>
-          </div>
-          <span>{t("priceNote")}</span>
-        </div>
-        <div className="workflow-grid" id="service-modes">
-          <button
-            type="button"
-            className={`workflow-card ${workflow === "MOBILE_WASH" ? "active" : ""}`}
-            aria-pressed={workflow === "MOBILE_WASH"}
-            onClick={() => chooseWorkflow("MOBILE_WASH")}
-            disabled={!quickPackages.mobile}
-          >
-            <span className="workflow-card-top">
-              <span className="workflow-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" fill="none">
-                  <path d="m8 27 3.5-10.5A4 4 0 0 1 15.3 14h17.4a4 4 0 0 1 3.8 2.5L40 27v10h-4v-4H12v4H8V27Z" />
-                  <path d="M11 27h26M15 14l2.2 13m15.8-13-2.2 13M13 33h22M15 21h18" />
-                  <circle cx="15" cy="30" r="1.2" /><circle cx="33" cy="30" r="1.2" />
-                  <path d="M7 8h8m-4-4v8m23-3h7m-3.5-3.5v7" />
-                </svg>
-              </span>
-              <span className="workflow-badge">{t("localBadge")}</span>
-            </span>
-            <span className="workflow-title">{t("lightCar")}</span>
-            <span className="workflow-description">{t("mobileWorkflowDescription")}</span>
-            <span className="workflow-card-bottom">
-              <span>{quickPackages.mobile?.name ?? t("unavailablePackage")}</span>
-              <strong>{quickPackages.mobile ? currency.format(quickPackages.mobile.basePriceCents / 100) : "—"}</strong>
-            </span>
-            <span className="workflow-selected">{workflow === "MOBILE_WASH" ? t("selected") : t("chooseOption")}</span>
-          </button>
-          <button
-            type="button"
-            className={`workflow-card ${workflow === "PICKUP_WASH_RETURN" ? "active" : ""}`}
-            aria-pressed={workflow === "PICKUP_WASH_RETURN"}
-            onClick={() => chooseWorkflow("PICKUP_WASH_RETURN")}
-            disabled={!quickPackages.pickup}
-          >
-            <span className="workflow-card-top">
-              <span className="workflow-icon pickup-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" fill="none">
-                  <path d="M8 29v-5l3-9h19l4 9h5l4 5v8H8v-8Z" />
-                  <path d="M11 24h22m-19-9-2 9m14-9 3 9M8 33h35" />
-                  <circle cx="16" cy="35" r="3" /><circle cx="34" cy="35" r="3" />
-                  <path d="M37 7c-3.3 0-6 2.7-6 6 0 4.5 6 10 6 10s6-5.5 6-10c0-3.3-2.7-6-6-6Z" />
-                  <circle cx="37" cy="13" r="1.7" />
-                </svg>
-              </span>
-              <span className="workflow-badge pickup-badge">{t("pickupBadge")}</span>
-            </span>
-            <span className="workflow-title">{t("dirtyCar")}</span>
-            <span className="workflow-description">{t("pickupWorkflowDescription")}</span>
-            <span className="workflow-card-bottom">
-              <span>{quickPackages.pickup?.name ?? t("unavailablePackage")}</span>
-              <strong>{quickPackages.pickup ? currency.format(quickPackages.pickup.basePriceCents / 100) : "—"}</strong>
-            </span>
-            <span className="workflow-selected">{workflow === "PICKUP_WASH_RETURN" ? t("selected") : t("chooseOption")}</span>
-          </button>
-        </div>
-      </section>
+      <div className="sheet">
+        <ol className="steps" aria-label={t("stepperLabel")}>
+          {steps.map((label, index) => (
+            <li aria-current={index === step ? "step" : undefined} className={index < step || confirmation ? "done" : ""} key={label}>
+              {label}
+            </li>
+          ))}
+        </ol>
 
-      <ol className="stepper" ref={stepperRef} aria-label={t("stepperLabel")}>
-        {steps.map((label, index) => (
-          <li className={index === step ? "step active" : index < step ? "step complete" : "step"} key={label}>
-            <span className="step-number">{index < step ? "✓" : index + 1}</span>
-            <span>{label}</span>
-          </li>
-        ))}
-      </ol>
-
-      {error && <p className="alert error" role="alert">{error}</p>}
-      {step === 0 && (
-        <form className="checkout-panel" id="checkout-form" onSubmit={continueToEmail}>
-          <div className="section-heading">
-            <div>
-              <p className="step-kicker">{t("stepOne")}</p>
-              <h2>{t("serviceAndLocation")}</h2>
-              <p>{t("confirmPackageAddress")}</p>
-            </div>
-            <span className="secure-note">{t("noAccount")}</span>
-          </div>
-
-          <fieldset className="package-fieldset" id="packages">
-            <legend>{t("choosePackage")}</legend>
-            {packages.length === 0 ? (
-              <p className="empty-state">{t("packagesUnavailable")}</p>
-            ) : (
-              <div className="package-list">
-                {packages.map((item) => (
-                  <label className={`package-card ${selectedPackageId === item.id ? "selected" : ""}`} key={item.id}>
+        {step === 0 && (
+          <form onSubmit={continueToDetails}>
+            <fieldset>
+              <legend>{t("carCondition")}</legend>
+              <div className="conditions">
+                {conditions.map((item) => (
+                  <label className="condition" key={item.id}>
                     <input
                       type="radio"
-                      name="package"
-                      value={item.id}
-                      checked={selectedPackageId === item.id}
-                      onChange={() => setSelectedPackageId(item.id)}
+                      name="condition"
+                      checked={workflow === item.id}
+                      disabled={!item.ready}
+                      onChange={() => chooseWorkflow(item.id)}
                     />
-                    <span className="package-content">
-                      <span className="package-name">{item.name}</span>
-                      <span className="package-duration">{item.durationMin} {t("minutesApprox")}</span>
-                    </span>
-                    <strong>{currency.format(item.basePriceCents / 100)}</strong>
+                    <strong>{item.name}</strong>
+                    <span>{item.text}</span>
                   </label>
                 ))}
               </div>
-            )}
-          </fieldset>
+            </fieldset>
 
-          <fieldset className="slot-fieldset" aria-busy={slotsState === "loading"}>
-            <legend>{t("chooseSlot")} <span aria-hidden="true">*</span></legend>
-            {slotsState === "failed" ? (
-              <div className="empty-state" role="status">
-                <p>{t("slotsFailed")}</p>
-                <button className="text-button" type="button" onClick={() => setSlotsVersion((version) => version + 1)}>
-                  {t("tryAgain")}
-                </button>
+            <fieldset>
+              <legend>{t("choosePackage")}</legend>
+              {packages.length === 0 ? (
+                <p className="note">{t("packagesUnavailable")}</p>
+              ) : (
+                <div className="packages">
+                  {packages.map((item) => (
+                    <label className="package" key={item.id}>
+                      <input
+                        type="radio"
+                        name="package"
+                        value={item.id}
+                        checked={selectedPackageId === item.id}
+                        onChange={() => setSelectedPackageId(item.id)}
+                      />
+                      <strong>{item.name}</strong>
+                      <span>{durationLabel(item.durationMin)}</span>
+                      <b>{currency.format(item.basePriceCents / 100)}</b>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+
+            <fieldset aria-busy={slotsState === "loading"}>
+              <legend>{t("chooseSlot")}</legend>
+              {slotsState === "failed" ? (
+                <div className="note" role="status">
+                  <p>{t("slotsFailed")}</p>
+                  <button className="link" type="button" onClick={() => setSlotsVersion((version) => version + 1)}>
+                    {t("tryAgain")}
+                  </button>
+                </div>
+              ) : slotsState === "loading" && !availableDays.length ? (
+                <p className="note" role="status">{t("slotsLoading")}</p>
+              ) : !availableDays.length ? (
+                <p className="note" role="status">{t("slotsNone")}</p>
+              ) : (
+                <>
+                  <div className="days" role="group" aria-label={t("chooseDay")}>
+                    {availableDays.map((day) => {
+                      const date = new Date(day.slots[0]);
+                      return (
+                        <button
+                          aria-label={longDayFormat.format(date)}
+                          aria-pressed={selectedDate === day.date}
+                          className="day"
+                          key={day.date}
+                          onClick={() => { setSelectedDate(day.date); setScheduledAt(""); }}
+                          type="button"
+                        >
+                          <span>{weekdayFormat.format(date).replace(".", "")}</span>
+                          <b>{Number(day.date.slice(8))}</b>
+                          <span>{monthFormat.format(date).replace(".", "")}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="times" role="group" aria-label={t("chooseTime")}>
+                    {selectedDay?.slots.map((slot) => (
+                      <button
+                        aria-pressed={scheduledAt === slot}
+                        className="time"
+                        disabled={slotsState === "loading"}
+                        key={slot}
+                        onClick={() => { setScheduledAt(slot); setError(""); }}
+                        type="button"
+                      >
+                        {timeFormat.format(new Date(slot))}
+                      </button>
+                    ))}
+                  </div>
+                  {workflow === "PICKUP_WASH_RETURN" && <p className="hint">{t("pickupSlotNote")}</p>}
+                </>
+              )}
+            </fieldset>
+
+            {errorMessage}
+            <div className="next">
+              {selectedPackage && (
+                <p><b>{currency.format(selectedPackage.basePriceCents / 100)}</b> {t("priceNote")}</p>
+              )}
+              <button className="button" type="submit">{t("continue")}</button>
+            </div>
+          </form>
+        )}
+
+        {step === 1 && (
+          <form onSubmit={(event) => void createBooking(event)} noValidate>
+            <h2>{t("serviceAddress")}</h2>
+            {selectedPlace ? (
+              <div className="place" role="status">
+                <p>
+                  <strong>{selectedPlace.street}</strong>
+                  <span>{[selectedPlace.postcode, selectedPlace.city].filter(Boolean).join(" ")}</span>
+                </p>
+                <button className="link" type="button" onClick={changeAddress}>{t("change")}</button>
               </div>
-            ) : slotsState === "loading" && !availableDays.length ? (
-              <p className="empty-state" role="status">{t("slotsLoading")}</p>
-            ) : !availableDays.length ? (
-              <p className="empty-state" role="status">{t("slotsNone")}</p>
             ) : (
               <>
-                <div className="day-list" role="group" aria-label={t("chooseDay")}>
-                  {availableDays.map((day) => (
-                    <button
-                      aria-pressed={selectedDate === day.date}
-                      className="day-button"
-                      key={day.date}
-                      onClick={() => { setSelectedDate(day.date); setScheduledAt(""); }}
-                      type="button"
-                    >
-                      {dayFormat.format(new Date(day.slots[0]))}
-                    </button>
-                  ))}
+                <label htmlFor="address">{t("streetNumber")}</label>
+                <div className="address-search">
+                  <input
+                    id="address"
+                    autoComplete="street-address"
+                    maxLength={240}
+                    placeholder={t("addressPlaceholder")}
+                    type="text"
+                    value={addressLine}
+                    aria-describedby="address-hint"
+                    onChange={(event) => {
+                      setAddressLine(event.target.value);
+                      setLocationStatus("");
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowDown" && addressSuggestions.length) {
+                        event.preventDefault();
+                        document.querySelector<HTMLButtonElement>("#address-suggestions button")?.focus();
+                      }
+                    }}
+                  />
+                  {addressSuggestions.length > 0 && (
+                    <ul className="suggestions" id="address-suggestions" aria-label={t("addressListLabel")}>
+                      {addressSuggestions.map((suggestion) => (
+                        <li key={suggestion.id}>
+                          <button type="button" onClick={() => chooseAddress(suggestion)}>{suggestion.label}</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <div className="slot-list" role="group" aria-label={t("chooseTime")}>
-                  {selectedDay?.slots.map((slot) => (
-                    <button
-                      aria-pressed={scheduledAt === slot}
-                      className="slot-button"
-                      disabled={slotsState === "loading"}
-                      key={slot}
-                      onClick={() => { setScheduledAt(slot); setError(""); }}
-                      type="button"
-                    >
-                      {timeFormat.format(new Date(slot))}
-                    </button>
-                  ))}
-                </div>
-                {workflow === "PICKUP_WASH_RETURN" && <p className="slot-note">{t("pickupSlotNote")}</p>}
+                <p className="hint" id="address-hint" role="status">
+                  {locationStatus || suggestionStatus || t("selectAddress")}
+                </p>
+                <button className="link" type="button" onClick={useCurrentLocation}>{t("useCurrentLocation")}</button>
               </>
             )}
-          </fieldset>
 
-          <label className="field-label" htmlFor="customer-name">{t("name")} <span aria-hidden="true">*</span></label>
-          <input
-            id="customer-name"
-            autoComplete="name"
-            maxLength={160}
-            placeholder={t("namePlaceholder")}
-            required
-            value={customerName}
-            onChange={(event) => setCustomerName(event.target.value)}
-          />
-          <label className="field-label vehicle-label" htmlFor="vehicle-description">
-            {t("vehicleDescription")} <span className="optional">({t("optional")})</span>
-          </label>
-          <input
-            id="vehicle-description"
-            autoComplete="off"
-            maxLength={160}
-            placeholder={t("vehicleDescriptionPlaceholder")}
-            value={vehicleDescription}
-            onChange={(event) => setVehicleDescription(event.target.value)}
-          />
-
-          <div className="location-heading">
-            <span className="field-label">{t("serviceAddress")} <span aria-hidden="true">*</span></span>
-            <span className="field-hint">{t("serviceRegion")}</span>
-          </div>
-          <button className="location-button" type="button" onClick={useCurrentLocation}>
-            <span aria-hidden="true">⌖</span>
-            {t("useCurrentLocation")}
-          </button>
-          {locationStatus && <p className="location-feedback" role="status">{locationStatus}</p>}
-          <label className="field-label" htmlFor="address">{t("addressSearch")}</label>
-          <div className="address-search">
+            <h2>{t("receiveUpdates")}</h2>
+            <label htmlFor="customer-name">{t("name")}</label>
             <input
-              id="address"
-              autoComplete="street-address"
-              maxLength={240}
-              placeholder={t("addressPlaceholder")}
-              required
-              type="text"
-              value={addressLine}
-              role="combobox"
-              aria-autocomplete="list"
-              aria-controls="address-suggestions"
-              aria-expanded={addressSuggestions.length > 0}
-              onChange={(event) => {
-                setAddressLine(event.target.value);
-                setSelectedPlace(null);
-                setStreet("");
-                setPostcode("");
-                setCity("");
-                setLocationStatus("");
-              }}
+              id="customer-name"
+              autoComplete="name"
+              maxLength={160}
+              placeholder={t("namePlaceholder")}
+              value={customerName}
+              onChange={(event) => setCustomerName(event.target.value)}
             />
-            {addressSuggestions.length > 0 && (
-              <ul className="address-suggestions" id="address-suggestions" role="listbox" aria-label={t("addressListLabel")}>
-                {addressSuggestions.map((suggestion) => (
-                  <li key={suggestion.id}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={selectedPlace?.label === suggestion.label}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => chooseAddress(suggestion)}
-                    >
-                      <span className="suggestion-pin" aria-hidden="true">⌖</span>
-                      <span>
-                        <strong>{suggestion.label}</strong>
-                        <small>{[suggestion.street, suggestion.postcode, suggestion.city].filter(Boolean).join(", ")}</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {suggestionStatus && <p className="location-feedback" role="status">{suggestionStatus}</p>}
-          {!selectedPlace && (
-            <p className="selected-address">{t("selectAddress")}</p>
-          )}
-          <div className="address-fields">
-            <div>
-              <label className="field-label" htmlFor="street">{t("streetNumber")}</label>
-              <input
-                id="street"
-                autoComplete="address-line1"
-                maxLength={240}
-                placeholder={t("streetPlaceholder")}
-                required
-                value={street}
-                onChange={(event) => {
-                  setStreet(event.target.value);
-                  setSelectedPlace(null);
-                  setLocationStatus("");
-                }}
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="postcode">{t("postalCode")}</label>
-              <input
-                id="postcode"
-                autoComplete="postal-code"
-                maxLength={16}
-                placeholder={t("postalCodePlaceholder")}
-                value={postcode}
-                onChange={(event) => {
-                  setPostcode(event.target.value);
-                  setSelectedPlace(null);
-                  setLocationStatus("");
-                }}
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="city">{t("city")}</label>
-              <input
-                id="city"
-                autoComplete="address-level2"
-                maxLength={120}
-                placeholder={t("cityPlaceholder")}
-                value={city}
-                onChange={(event) => {
-                  setCity(event.target.value);
-                  setSelectedPlace(null);
-                  setLocationStatus("");
-                }}
-              />
-            </div>
-          </div>
+            <label htmlFor="vehicle-description">{t("vehicleDescription")} <span>({t("optional")})</span></label>
+            <input
+              id="vehicle-description"
+              autoComplete="off"
+              maxLength={160}
+              placeholder={t("vehicleDescriptionPlaceholder")}
+              value={vehicleDescription}
+              onChange={(event) => setVehicleDescription(event.target.value)}
+            />
+            <label htmlFor="customer-email">{t("emailLabel")} <span>({t("optional")})</span></label>
+            <input
+              id="customer-email"
+              autoComplete="email"
+              inputMode="email"
+              maxLength={254}
+              placeholder={t("emailPlaceholder")}
+              type="email"
+              aria-describedby="email-hint"
+              value={customerEmail}
+              onChange={(event) => setCustomerEmail(event.target.value)}
+            />
+            <p className="hint" id="email-hint">{t("emailPrompt")}</p>
 
-          <button
-            className="button primary full-width"
-            type="submit"
-            disabled={!selectedPlace || busy}
-          >
-            {t("continue")} <span aria-hidden="true">→</span>
-          </button>
-        </form>
-      )}
+            {errorMessage}
+            <div className="next">
+              <button className="link" disabled={busy} onClick={() => changeStep(0)} type="button">{t("backToService")}</button>
+              <button className="button" disabled={busy} type="submit">{busy ? t("calculating") : t("seeTotal")}</button>
+            </div>
+          </form>
+        )}
 
-      {step === 1 && (
-        <section className="checkout-panel">
-          <div className="section-heading">
-            <div>
-              <p className="step-kicker">{t("stepTwo")}</p>
-              <h2>{t("receiveUpdates")}</h2>
-              <p>{t("emailPrompt")}</p>
-            </div>
-          </div>
-          <label className="field-label" htmlFor="customer-email">{t("emailLabel")} <span className="optional">({t("optional")})</span></label>
-          <input
-            id="customer-email"
-            autoComplete="email"
-            inputMode="email"
-            maxLength={254}
-            placeholder={t("emailPlaceholder")}
-            type="email"
-            value={customerEmail}
-            onChange={(event) => setCustomerEmail(event.target.value)}
-          />
-          <div className="button-stack">
-            <button className="button primary full-width" disabled={busy} onClick={() => void createBooking(false)} type="button">
-              {busy ? t("calculating") : t("continue")}
-              {!busy && <span aria-hidden="true">→</span>}
-            </button>
-            <button className="button secondary full-width" disabled={busy} onClick={() => void createBooking(true)} type="button">
-              {t("skipForNow")}
-            </button>
-          </div>
-          <button className="text-button" onClick={() => changeStep(0)} type="button">{t("backToService")}</button>
-        </section>
-      )}
-
-      {step === 2 && booking && (
-        <section className="checkout-panel">
-          <div className="section-heading">
-            <div>
-              <p className="step-kicker">{t("stepThree")}</p>
-              <h2>{confirmation ? t("confirmationTitle") : t("reviewPayment")}</h2>
-              <p>{t("bookingCode")}: {booking.booking.code} · {t("serverPriced")}.</p>
-            </div>
-          </div>
-          {confirmation && (
-            <div className="confirmation-card" role="status">
-              <strong>{t("confirmationTitle")}</strong>
-              <span>{t("confirmationId")}: {confirmation.booking.code}</span>
-              <span>{t("currentStatus")}: {confirmation.booking.status === "pending" ? t("pendingStatus") : t("confirmedDemoStatus")}</span>
-              <span>{t("payOnSiteMessage")}</span>
-            </div>
-          )}
-          <dl className="order-summary">
-            <div><dt>{t("package")}</dt><dd>{selectedPackage?.name ?? t("mobileTitle")}</dd></div>
-            <div><dt>{t("serviceMode")}</dt><dd>{workflow === "MOBILE_WASH" ? t("mobileService") : t("pickupService")}</dd></div>
-            <div><dt>{t("dateTime")}</dt><dd>{dayFormat.format(new Date(scheduledAt))}, {timeFormat.format(new Date(scheduledAt))}</dd></div>
-            <div><dt>{t("name")}</dt><dd>{customerName}</dd></div>
-            <div><dt>{t("address")}</dt><dd>{booking.booking.addressLine}{[postcode, city].filter(Boolean).length ? `, ${[postcode, city].filter(Boolean).join(" ")}` : ""}</dd></div>
-            <div><dt>{t("startingPrice")}</dt><dd>{currency.format(booking.quote.basePriceCents / 100)}</dd></div>
-            <div><dt>{t("travel")}</dt><dd>{currency.format(booking.quote.travelFeeCents / 100)}</dd></div>
-            <div><dt>{t("roadDistance")}</dt><dd>{booking.quote.distanceKm.toFixed(1)} km</dd></div>
-            <div className="summary-total"><dt>{t("total")}</dt><dd>{currency.format(booking.quote.totalCents / 100)}</dd></div>
-          </dl>
-          {!confirmation && (
-            <>
-              <div className="payment-note">
-                {t("pspMethods")}
-                <span>{t("pspUnavailable")}</span>
+        {step === 2 && booking && (
+          <section aria-labelledby="summary-title">
+            {confirmation ? (
+              <div className="confirmed" role="status">
+                <h2 id="summary-title">{t("confirmationTitle")}</h2>
+                <p className="code"><span>{t("bookingCode")}</span> <b>{confirmation.booking.code}</b></p>
+                <p className="hint">{t("keepCode")}</p>
               </div>
-              <div className="button-stack">
-                <button className="button success-button full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
+            ) : <h2 id="summary-title">{t("reviewPayment")}</h2>}
+            <p className="when">
+              {longDayFormat.format(new Date(scheduledAt))}, <b>{timeFormat.format(new Date(scheduledAt))}</b>
+            </p>
+            <dl className="details">
+              <div><dt>{t("address")}</dt><dd>{selectedPlace ? placeLine(selectedPlace) : booking.booking.addressLine}</dd></div>
+              <div><dt>{t("serviceMode")}</dt><dd>{workflow === "MOBILE_WASH" ? t("mobileService") : t("pickupService")}</dd></div>
+              <div><dt>{t("name")}</dt><dd>{customerName}{vehicleDescription.trim() && `, ${vehicleDescription.trim()}`}</dd></div>
+            </dl>
+            <dl className="bill">
+              <div><dt>{t("startingPrice")} {selectedPackage?.name}</dt><dd>{currency.format(booking.quote.basePriceCents / 100)}</dd></div>
+              <div>
+                <dt>{t("travel")} <small>({booking.quote.distanceKm.toFixed(1)} km)</small></dt>
+                <dd>{currency.format(booking.quote.travelFeeCents / 100)}</dd>
+              </div>
+              <div className="total"><dt>{t("total")}</dt><dd>{currency.format(booking.quote.totalCents / 100)}</dd></div>
+            </dl>
+            <p className="hint">{t("pspUnavailable")}</p>
+
+            {errorMessage}
+            {!confirmation && (
+              <div className="next">
+                <button className="link" disabled={busy} onClick={() => changeStep(1, () => {
+                  setReplacesBookingId(booking.booking.id);
+                  setBooking(null);
+                  setConfirmation(null);
+                  setConfirmationKey("");
+                })} type="button">
+                  {t("back")}
+                </button>
+                <button className="button" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
                   {busy ? t("registering") : t("payOnSite")}
                 </button>
               </div>
-            </>
-          )}
-          {!confirmation && (
-            <button className="text-button" onClick={() => changeStep(1, () => {
-              setReplacesBookingId(booking.booking.id);
-              setBooking(null);
-              setConfirmation(null);
-              setConfirmationKey("");
-            })} type="button">
-              {t("back")}
-            </button>
-          )}
-        </section>
-      )}
-
-      <footer className="page-footer">
-        <span>{t("mobileFooter")}</span>
-        <span>{t("serverFooter")}</span>
-      </footer>
+            )}
+          </section>
+        )}
+        <footer className="foot">{t("mobileFooter")}</footer>
+      </div>
     </main>
   );
 }

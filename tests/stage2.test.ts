@@ -100,6 +100,14 @@ describe("Melide server-side domain", () => {
                 town: "Melide",
               },
             },
+            {
+              place_id: 124, display_name: "Via Lugano 1, 6815 Melide, Switzerland", lat: "45.9531", lon: "8.957",
+              address: { road: "Via Lugano", house_number: "1", postcode: "6815", town: "Melide" },
+            },
+            {
+              place_id: 125, name: "Melide", display_name: "Melide, Circolo di Carona, Ticino, 6815, Schweiz", lat: "45.955", lon: "8.947",
+              address: { postcode: "6815", town: "Melide" },
+            },
             { place_id: 456, display_name: "<invalid>", lat: "NaN", lon: "8.9" },
             {
               place_id: 789, display_name: "Bahnhofstrasse 1, 8001 Zürich", lat: "47.37", lon: "8.54",
@@ -114,14 +122,14 @@ describe("Melide server-side domain", () => {
     await expect(response.json()).resolves.toEqual({
       results: [{
         id: 123,
-        label: "Via Lugano 1, 6815 Melide, Switzerland",
+        label: "Via Lugano 1, 6815 Melide",
         street: "Via Lugano 1",
         postcode: "6815",
         city: "Melide",
         lat: 45.953,
         lng: 8.957,
         signature: expect.stringMatching(/^[0-9a-f]{64}$/),
-      }],
+      }, expect.objectContaining({ id: 125, label: "6815 Melide", street: "Melide" })],
     });
     expect(requestUrl?.pathname).toBe("/search");
     expect(requestUrl?.searchParams.get("format")).toBe("jsonv2");

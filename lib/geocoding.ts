@@ -232,6 +232,7 @@ function formatAddressResult(
   const road = text("road", "pedestrian", "residential", "footway", "path", "name");
   const houseNumber = text("house_number");
   const addressLine = [road, houseNumber].filter(Boolean).join(" ")
+    || (typeof record.name === "string" && record.name.trim().length >= 4 ? record.name.trim() : "")
     || (typeof record.display_name === "string" ? record.display_name.trim() : "");
   if (!addressLine) return null;
   const city = text("city", "town", "village", "municipality", "hamlet");

@@ -3,139 +3,140 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LavaJet • Painel do Lavador</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <title>LavaJet, painel do lavador</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .container { max-width: 660px; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #334155; gap: 8px; flex-wrap: wrap; }
-    .header h1 { margin: 0; font-size: 20px; color: #38bdf8; }
-    .header-actions { display: flex; gap: 8px; align-items: center; }
-    .btn-top { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
-    .btn-top:hover { background: #334155; }
-    .btn-top.sound-on { border-color: #38bdf8; color: #7dd3fc; }
-    .alert-banner { display: none; background: #0284c7; color: #fff; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; font-weight: 700; justify-content: space-between; align-items: center; cursor: pointer; }
-    .alert-banner.show { display: flex; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-    .stat { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; border: 1px solid #334155; }
-    .stat strong { display: block; font-size: 20px; color: #38bdf8; }
-    .stat span { font-size: 11px; color: #94a3b8; }
-    .toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-    .search { width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-size: 13px; outline: none; }
-    .search:focus { border-color: #38bdf8; }
-    .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-    .chip { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .chip.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
-    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; transition: border-color .25s, box-shadow .25s; }
-    .card.new-order { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,.35); }
-    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
-    .order-id { font-weight: 700; font-size: 14px; color: #fff; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
-    .b-pending { background: #475569; color: #fff; }
-    .b-on_the_way { background: #0284c7; color: #fff; }
-    .b-washing { background: #d97706; color: #fff; }
-    .b-inspection { background: #7c3aed; color: #fff; }
-    .b-done { background: #16a34a; color: #fff; }
-    .b-cancelled { background: #64748b; color: #fff; }
-    .info { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin-bottom: 10px; }
-    .info strong { color: #f8fafc; }
-    .price { font-size: 15px; font-weight: 700; color: #38bdf8; margin-top: 4px; }
-    .photos-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .photo-slot { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px; font-size: 12px; }
-    .photo-slot label { display: block; font-weight: 700; color: #e2e8f0; margin-bottom: 6px; cursor: pointer; }
-    .photo-slot input[type="file"] { width: 100%; font-size: 11px; color: #94a3b8; }
-    .photo-slot img { width: 100%; height: 92px; object-fit: cover; border-radius: 8px; margin-top: 6px; display: block; }
-    .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
-    .act-btn { padding: 8px 4px; font-size: 11px; font-weight: 600; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer; }
-    .act-btn.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
-    .complete-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
-    .back-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid #475569; background: transparent; color: #cbd5e1; font-weight: 600; font-size: 13px; cursor: pointer; }
-    .complete-btn:disabled { opacity: .6; cursor: not-allowed; }
-    .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
-    .auth-panel { display: flex; gap: 8px; margin-bottom: 12px; }
-    .auth-panel input { flex: 1; min-width: 0; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; }
-    .auth-panel button { background: #0ea5e9; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
-    /* Agenda */
-    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-    .tabs button { min-height: 46px; border-radius: 12px; border: 1px solid #3b4b63; background: #1e293b; color: #cbd5e1; font-size: 16px; font-weight: 700; cursor: pointer; }
-    .tabs button[aria-pressed="true"] { background: #0369a1; border-color: #38bdf8; color: #fff; }
+    @font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url("/fonts/barlow-500.woff2") format("woff2"); }
+    @font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url("/fonts/barlow-600.woff2") format("woff2"); }
+    @font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url("/fonts/barlow-700.woff2") format("woff2"); }
+    /* Light on purpose: this page is read outdoors, in daylight. */
+    :root { --ink: #0b2545; --soft: #4a5f78; --rule: #c9d5e2; --lake: #0b5cad; --sponge: #ffcd1c; --pale: #fff3c4; --paper: #eaf2f9; --alarm: #a3231b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14px 14px 80px; background: var(--paper); color: var(--ink); font: 500 17px/1.45 Barlow, "Helvetica Neue", Arial, sans-serif; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--lake); outline-offset: 2px; }
     [hidden] { display: none !important; }
-    #agenda { font-size: 16px; line-height: 1.45; }
+    .container { max-width: 660px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .header h1 { margin: 0; font-size: 27px; line-height: 1.1; letter-spacing: -.03em; }
+    #lastUpdate { color: var(--soft); font-size: 14px; }
+    .header-actions { display: flex; gap: 18px; }
+    .btn-top { min-height: 44px; padding: 0; border: 0; background: none; color: var(--lake); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+    .alert-banner { display: none; width: 100%; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; padding: 13px 16px; border: 0; border-radius: 6px; background: var(--sponge); font-weight: 700; text-align: left; }
+    .alert-banner.show { display: flex; }
+    .auth-panel { display: flex; gap: 8px; margin-bottom: 14px; }
+    .auth-panel input, .search { width: 100%; min-width: 0; min-height: 50px; padding: 10px 13px; border: 1.5px solid #74879c; border-radius: 6px; background: #fff; }
+    .auth-panel button { padding: 0 24px; border: 0; border-radius: 999px; background: var(--sponge); font-weight: 700; }
+    .tabs { display: flex; gap: 26px; margin-bottom: 16px; border-bottom: 1.5px solid var(--rule); }
+    .tabs button { min-height: 48px; margin-bottom: -1.5px; padding: 0; border: 0; border-bottom: 4px solid transparent; background: none; color: var(--soft); font-size: 21px; font-weight: 600; }
+    .tabs button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+
+    .stats { display: flex; flex-wrap: wrap; gap: 6px 30px; margin-bottom: 14px; }
+    .stat strong { margin-right: 5px; font-size: 21px; font-weight: 700; }
+    .stat span { color: var(--soft); font-size: 15px; }
+    .toolbar { display: grid; gap: 6px; margin-bottom: 16px; }
+    .filters { display: flex; gap: 20px; overflow-x: auto; }
+    .chip { min-height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 16px; white-space: nowrap; }
+    .chip.active { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
+    .card { margin-bottom: 14px; padding: 16px; border-left: 6px solid var(--rule); border-radius: 6px; background: #fff; }
+    .card.new-order { border-color: var(--sponge); background: #fffbea; }
+    .card.s-on_the_way { border-color: var(--lake); }
+    .card.s-washing { border-color: #1596b8; }
+    .card.s-inspection { border-color: var(--sponge); }
+    .card.s-done { border-color: #23804e; }
+    .card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .order-when { font-size: 23px; font-weight: 700; line-height: 1.2; }
+    .badge { font-size: 15px; font-weight: 600; white-space: nowrap; }
+    .order-id { font-size: 15px; color: var(--soft); }
+    .info { margin: 8px 0 12px; overflow-wrap: anywhere; }
+    .info .name { font-size: 19px; font-weight: 700; }
+    .info small { display: block; color: var(--soft); font-size: 15px; }
+    .price { font-weight: 700; }
+    .photos-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .photo-slot { position: relative; display: grid; place-items: center; min-height: 52px; padding: 8px; border: 1.5px dashed #74879c; border-radius: 6px; font-size: 15px; font-weight: 600; text-align: center; cursor: pointer; }
+    .photo-slot:has(:focus-visible) { outline: 3px solid var(--lake); outline-offset: 2px; }
+    .photo-slot input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+    .photo-slot img { width: 100%; height: 110px; margin-bottom: 6px; border-radius: 4px; object-fit: cover; }
+    .actions { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 12px; }
+    .complete-btn { flex: 1 0 100%; min-height: 52px; padding: 8px 20px; border: 0; border-radius: 999px; background: var(--sponge); font-size: 19px; font-weight: 700; }
+    .complete-btn:disabled { opacity: .6; }
+    .back-btn { min-height: 44px; padding: 0; border: 0; background: none; color: var(--lake); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+    .back-btn.bad { color: var(--alarm); }
+    .empty { padding: 34px 16px; color: var(--soft); text-align: center; }
+
+    /* Agenda */
     #agenda p, #agendaDialog p { margin: 0; }
-    #agenda h2, #agendaDialog h2 { margin: 0; font-size: 20px; line-height: 1.2; }
-    .ag-btn { min-height: 44px; border: 1px solid #3b4b63; border-radius: 11px; background: #1e293b; color: #f8fafc; padding: 8px 14px; font-size: 16px; font-weight: 650; cursor: pointer; text-decoration: none; display: grid; place-items: center; text-align: center; }
-    .ag-btn.main { background: #0369a1; border-color: #0369a1; }
-    .ag-btn.bad { color: #fca5a5; }
+    #agenda h2, #agendaDialog h2 { margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: -.01em; }
+    .ag-btn { display: grid; place-items: center; min-height: 48px; padding: 8px 16px; border: 1.5px solid var(--ink); border-radius: 999px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 600; text-align: center; text-decoration: none; }
+    .ag-btn.main { border-color: var(--sponge); background: var(--sponge); font-weight: 700; }
+    .ag-btn.bad { border-color: var(--alarm); color: var(--alarm); }
     .ag-btn:disabled { opacity: .55; cursor: default; }
-    #agenda :focus-visible, #agendaDialog :focus-visible, .tabs :focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
     .ag-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .ag-row > * { flex: 1 1 130px; min-width: 0; }
-    .ag-days { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 12px; margin: 0 -4px; }
-    .ag-days button { flex: none; width: 72px; min-height: 84px; padding: 8px 4px; display: grid; gap: 1px; font-size: 13px; text-align: center; font-weight: 650; border: 1px solid #3b4b63; border-radius: 11px; background: #1e293b; color: #f8fafc; cursor: pointer; }
-    .ag-days b { font-size: 21px; line-height: 1.1; }
-    .ag-days .off { color: #b6c3d6; background: none; border-style: dashed; }
-    .ag-days [aria-pressed="true"] { background: #0369a1; border-color: #38bdf8; border-style: solid; color: #fff; }
-    .ag-next { background: #075985; border-radius: 16px; padding: 16px; display: grid; gap: 10px; margin-bottom: 14px; }
-    .ag-next .time { font-size: 34px; font-weight: 750; line-height: 1; }
-    .ag-next .ag-btn { background: none; border-color: #7dd3fc; }
-    .ag-next .ag-btn.main { background: #fff; border-color: #fff; color: #075985; }
-    .ag-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; color: #b6c3d6; font-size: 13px; margin-bottom: 16px; }
-    .ag-sum b { display: block; color: #f8fafc; font-size: 20px; }
-    .ag-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .ag-days { display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px; padding: 4px 14px 14px; }
+    .ag-days button { flex: none; display: grid; gap: 1px; width: 74px; min-height: 84px; padding: 8px 2px; border: 1.5px solid var(--rule); border-radius: 6px; background: #fff; font-size: 14px; line-height: 1.2; text-align: center; }
+    .ag-days b { font-size: 25px; line-height: 1.1; }
+    .ag-days .off { border-style: dashed; background: none; color: var(--soft); }
+    .ag-days [aria-pressed="true"] { border-color: var(--ink); border-style: solid; background: var(--ink); color: #fff; }
+    .ag-next { display: grid; gap: 10px; margin-bottom: 18px; padding: 16px; border-left: 6px solid var(--sponge); border-radius: 6px; background: #fff; }
+    .ag-next .time { font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+    .ag-sum { display: flex; flex-wrap: wrap; gap: 4px 26px; margin-bottom: 20px; color: var(--soft); font-size: 15px; }
+    .ag-sum b { margin-right: 5px; color: var(--ink); font-size: 19px; }
+    .ag-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; }
     .ag-head button { white-space: nowrap; }
-    .ag-note { border: 1px dashed #64748b; border-radius: 12px; padding: 10px 14px; color: #cbd5e1; font-size: 14px; margin-bottom: 14px !important; }
-    .ag-line { position: relative; margin-left: 50px; border-left: 1px solid #3b4b63; }
-    .ag-hour { position: absolute; left: -50px; font-size: 13px; color: #b6c3d6; transform: translateY(-50%); }
-    .ag-block { position: absolute; left: 8px; right: 0; border-radius: 11px; overflow: hidden; text-align: left; padding: 6px 12px; font-size: 14px; line-height: 1.3; color: #f8fafc; display: block; cursor: pointer; }
-    .ag-block b { font-size: 15px; }
-    .ag-block span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ag-wash { background: #0c4a6e; border: 1px solid #38bdf8; }
-    .ag-wash.done { background: #1e293b; border-color: #3b4b63; color: #b6c3d6; }
-    .ag-free { background: none; border: 1.5px dashed #34d399; color: #a7f3d0; }
-    .ag-shut { background: #2b3547; border: 1px solid #64748b; color: #cbd5e1; }
-    .ag-gap { position: absolute; left: 8px; right: 0; color: #b6c3d6; font-size: 13px; padding: 0 12px; display: flex; align-items: center; }
-    .ag-now { position: absolute; left: -6px; right: 0; border-top: 2px solid #fb7185; pointer-events: none; z-index: 2; }
-    .ag-now span { position: absolute; right: 0; top: -10px; background: #be123c; border-radius: 6px; font-size: 13px; line-height: 18px; font-weight: 650; padding: 0 6px; }
-    .ag-closed { border: 1px dashed #64748b; border-radius: 14px; padding: 36px 16px; text-align: center; color: #cbd5e1; }
-    #agendaDialog { border: 1px solid #3b4b63; border-radius: 18px; background: #1e293b; color: #f8fafc; width: min(460px, calc(100% - 24px)); padding: 18px; max-height: 88vh; overflow: auto; font-size: 16px; line-height: 1.45; }
-    #agendaDialog::backdrop { background: rgba(2, 6, 23, .75); }
-    #agendaDialog > div, #agendaDialog form { display: grid; gap: 12px; }
-    #agendaDialog dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; }
-    #agendaDialog dt { color: #b6c3d6; }
+    .ag-note { margin-bottom: 14px !important; color: var(--soft); font-size: 15px; }
+    .ag-line { position: relative; margin-left: 50px; border-left: 1.5px solid var(--rule); }
+    .ag-hour { position: absolute; left: -50px; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; transform: translateY(-50%); }
+    .ag-block { position: absolute; left: 8px; right: 0; display: block; overflow: hidden; padding: 6px 12px; border-radius: 6px; color: var(--ink); font-size: 15px; line-height: 1.3; text-align: left; }
+    .ag-block b { font-size: 16px; }
+    .ag-block span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ag-wash { border: 0; background: var(--ink); color: #fff; }
+    .ag-wash.done { border: 1.5px solid var(--rule); background: #fff; color: var(--soft); }
+    .ag-free { border: 1.5px dashed #5d86ad; background: #fff; }
+    .ag-shut { border: 0; background: repeating-linear-gradient(135deg, #cbd7e4 0 8px, #d6e0ea 8px 16px); }
+    .ag-gap { position: absolute; left: 8px; right: 0; display: flex; align-items: center; padding: 0 12px; color: var(--soft); font-size: 14px; }
+    .ag-now { position: absolute; z-index: 2; right: 0; left: -6px; border-top: 2px solid var(--alarm); pointer-events: none; }
+    .ag-now span { position: absolute; top: -11px; right: 0; padding: 0 6px; border-radius: 4px; background: var(--alarm); color: #fff; font-size: 14px; line-height: 20px; font-weight: 600; }
+    .ag-closed { padding: 36px 16px; border: 1.5px dashed #74879c; border-radius: 6px; text-align: center; }
+    #agendaDialog { width: min(460px, calc(100% - 24px)); max-height: 88vh; padding: 20px 18px; overflow: auto; border: 0; border-radius: 10px; background: #fff; color: var(--ink); }
+    #agendaDialog::backdrop { background: #0b2545b3; }
+    #agendaDialog > div, #agendaDialog form { display: grid; gap: 13px; }
+    #agendaDialog dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0; }
+    #agendaDialog dt { color: var(--soft); }
     #agendaDialog dd { margin: 0; overflow-wrap: anywhere; }
-    #agendaDialog dd a { color: #7dd3fc; }
-    #agendaDialog label { display: grid; gap: 4px; font-size: 14px; color: #b6c3d6; }
-    #agendaDialog input, #agendaDialog select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; color: #f8fafc; background: #0f172a; border: 1px solid #64748b; border-radius: 10px; padding: 8px 11px; }
-    .ag-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; }
+    #agendaDialog dd a { color: var(--lake); }
+    #agendaDialog label { display: grid; gap: 4px; font-size: 16px; font-weight: 600; }
+    #agendaDialog input, #agendaDialog select { width: 100%; min-width: 0; min-height: 48px; padding: 8px 11px; border: 1.5px solid #74879c; border-radius: 6px; background: #fff; font-size: 17px; font-weight: 500; }
+    .ag-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 6px; }
+    .ag-times .ag-btn { padding: 0; border-radius: 6px; }
     .ag-found { display: grid; gap: 6px; }
-    .ag-found button { text-align: left; place-items: center start; font-size: 14px; font-weight: 500; }
-    .ag-error { color: #fecaca; }
-    #agendaToast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #f8fafc; color: #0f172a; border-radius: 12px; padding: 10px 16px; font-size: 16px; font-weight: 650; width: max-content; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center; z-index: 5; }
-    #agendaToast button { background: none; border: 0; color: #0369a1; text-decoration: underline; font: inherit; min-height: 44px; cursor: pointer; }
+    .ag-found button { place-items: center start; border-radius: 6px; font-size: 16px; font-weight: 500; text-align: left; }
+    .ag-error { color: var(--alarm); font-weight: 600; }
+    #agendaToast { position: fixed; z-index: 5; bottom: 18px; left: 50%; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100% - 28px); padding: 10px 18px; border-radius: 6px; background: var(--ink); color: #fff; font-weight: 600; transform: translateX(-50%); }
+    #agendaToast button { min-height: 44px; border: 0; background: none; color: var(--sponge); text-decoration: underline; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
-        <h1>LavaJet • Painel do Lavador</h1>
-        <div style="font-size:12px; color:#94a3b8;" id="lastUpdate">Carregando...</div>
+        <h1>LavaJet</h1>
+        <div id="lastUpdate">Painel do lavador</div>
       </div>
       <div class="header-actions">
-        <button class="btn-top sound-on" id="soundBtn" onclick="toggleSound()">🔔 Som: Ligado</button>
-        <button class="btn-top" onclick="agenda.reload(); loadBookings()">↻ Atualizar</button>
+        <button class="btn-top sound-on" id="soundBtn" onclick="toggleSound()">Som ligado</button>
+        <button class="btn-top" onclick="agenda.reload(); loadBookings()">Atualizar</button>
       </div>
     </div>
 
-    <div class="alert-banner" id="alertBanner" onclick="dismissAlert()">
-      <span id="alertText">Novo pedido recebido!</span>
-      <span>✕</span>
-    </div>
+    <button type="button" class="alert-banner" id="alertBanner" onclick="dismissAlert()">
+      <span id="alertText">Novo pedido</span>
+      <span>Ok, vi</span>
+    </button>
 
     <form class="auth-panel" id="operatorAuth" onsubmit="authenticateOperator(event)">
       <input id="operatorSecret" type="password" autocomplete="current-password" placeholder="Senha do painel" aria-label="Senha do painel" required />
-      <button type="submit">Conectar</button>
+      <button type="submit">Entrar</button>
     </form>
 
     <div class="tabs" id="tabs" role="group" aria-label="Escolha a vista" hidden>
@@ -147,13 +148,13 @@
 
     <div id="orders">
     <div class="stats">
-      <div class="stat"><strong id="stTotal">0</strong><span>Pedidos</span></div>
-      <div class="stat"><strong id="stActive">0</strong><span>Em aberto</span></div>
-      <div class="stat"><strong id="stRevenue">CHF 0</strong><span>Total</span></div>
+      <div class="stat"><strong id="stTotal">0</strong><span>pedidos</span></div>
+      <div class="stat"><strong id="stActive">0</strong><span>em aberto</span></div>
+      <div class="stat"><strong id="stRevenue">CHF 0</strong><span>no total</span></div>
     </div>
 
     <div class="toolbar">
-      <input class="search" id="searchInput" type="search" placeholder="Buscar por cliente, código LJ, veículo ou endereço..." oninput="render()" />
+      <input class="search" id="searchInput" type="search" placeholder="Cliente, código LJ, carro ou endereço" aria-label="Buscar pedido" oninput="render()" />
       <div class="filters">
         <button class="chip active" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
         <button class="chip" data-filter="all" onclick="setFilter('all', this)">Todos</button>
@@ -176,7 +177,18 @@
     const SUPABASE_URL = 'https://ovoqkfmxaaaccowcsdqq.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92b3FrZm14YWFhY2Nvd2NzZHFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMDkxOTEsImV4cCI6MjExMzg4NTE5MX0.m9RpCE4Z5ztRK0zmxOzNza7CJzq_9IfhjizjuZghLY0';
     const BUCKET = 'booking-photos';
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let storage = null;
+    // Loaded only when a photo is sent, so the panel opens faster and never depends on it.
+    function photoStorage() {
+      storage ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+        script.onload = () => resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY).storage.from(BUCKET));
+        script.onerror = () => { storage = null; reject(new Error('sem conexão. Tente de novo.')); };
+        document.head.append(script);
+      });
+      return storage;
+    }
     const OPERATOR_SECRET_KEY = 'lavajet.operator.secret';
 
     const STATUS_LABEL = {
@@ -186,6 +198,13 @@
       inspection: 'Inspeção',
       done: 'Concluído',
       cancelled: 'Cancelado'
+    };
+
+    const NEXT_STEP = {
+      pending: ['Sair para lá', 'on_the_way'],
+      on_the_way: ['Começar a lavar', 'washing'],
+      washing: ['Terminei, conferir', 'inspection'],
+      inspection: ['Concluir', 'done']
     };
 
     let allBookings = [];
@@ -245,7 +264,7 @@
     function toggleSound() {
       soundEnabled = !soundEnabled;
       const btn = document.getElementById('soundBtn');
-      btn.textContent = soundEnabled ? '🔔 Som: Ligado' : '🔕 Som: Mudo';
+      btn.textContent = soundEnabled ? 'Som ligado' : 'Som desligado';
       btn.classList.toggle('sound-on', soundEnabled);
       if (soundEnabled) playAlertSound();
     }
@@ -257,8 +276,8 @@
       const label = booking?.code || '';
       document.getElementById('alertText').textContent =
         unreadNewCount === 1
-          ? `🔔 Novo pedido recebido! ${label}`
-          : `🔔 ${unreadNewCount} novos pedidos recebidos!`;
+          ? `Novo pedido: ${label}`
+          : `${unreadNewCount} novos pedidos`;
       banner.classList.add('show');
       document.title = `(${unreadNewCount}) ${baseTitle}`;
       playAlertSound();
@@ -283,7 +302,7 @@
       document.getElementById('stTotal').textContent = allBookings.length;
       document.getElementById('stActive').textContent = allBookings
         .filter(b => b.status !== 'done' && b.status !== 'cancelled').length;
-      const rev = allBookings.reduce((sum, b) => sum + Number(b.total_price || 0), 0);
+      const rev = allBookings.filter(b => b.status !== 'cancelled').reduce((sum, b) => sum + Number(b.total_price || 0), 0);
       document.getElementById('stRevenue').textContent = 'CHF ' + rev.toFixed(2);
     }
 
@@ -292,13 +311,13 @@
       const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
       const path = `${bookingId}/${kind}-${Date.now()}.${ext}`;
 
-      const { error: upErr } = await db.storage
-        .from(BUCKET)
+      const bucket = await photoStorage();
+      const { error: upErr } = await bucket
         .upload(path, file, { upsert: true });
 
       if (upErr) throw upErr;
 
-      const { data } = db.storage.from(BUCKET).getPublicUrl(path);
+      const { data } = bucket.getPublicUrl(path);
       const response = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/photos`, {
         method: 'PATCH',
         headers: operatorHeaders(true),
@@ -424,7 +443,7 @@
       }
 
       if (!filtered.length) {
-        document.getElementById('list').innerHTML = `<div class="empty">Nenhum pedido encontrado para este filtro.</div>`;
+        document.getElementById('list').innerHTML = `<div class="empty">Nenhum pedido aqui. Veja em Todos.</div>`;
         return;
       }
 
@@ -432,52 +451,43 @@
         const dt = new Date(b.created_at).toLocaleString('pt-BR');
         const when = b.scheduled_at
           ? new Date(b.scheduled_at).toLocaleString('pt-BR', {
-              timeZone: 'Europe/Zurich', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+              timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
             })
-          : 'A combinar';
+          : 'Horário a combinar';
         const st = b.status || 'pending';
         const isNew = highlightedIds.has(b.id);
         const customerEmail = typeof b.customer_email === 'string' ? b.customer_email.trim() : '';
         const safeId = escapeHtml(b.id);
         return `
-          <div class="card ${isNew ? 'new-order' : ''}">
+          <div class="card s-${escapeHtml(st)} ${isNew ? 'new-order' : ''}">
             <div class="card-top">
-              <span class="order-id">${escapeHtml(b.code || '')} • ${escapeHtml(b.customer_name)}</span>
-              <span class="badge b-${escapeHtml(st)}">${escapeHtml(STATUS_LABEL[st] || st)}</span>
+              <span class="order-when">${escapeHtml(when)}</span>
+              <span class="badge">${escapeHtml(STATUS_LABEL[st] || st)}</span>
             </div>
             <div class="info">
-              <div><strong>Horário:</strong> ${escapeHtml(when)}${st === 'pending' && !b.paymentMode ? ' (ainda não confirmado pelo cliente)' : ''}</div>
-              <div><strong>Veículo:</strong> ${escapeHtml(b.vehicle)}</div>
-              <div><strong>Endereço:</strong> ${escapeHtml(b.address)}</div>
-              ${customerEmail ? `<div style="font-size:11px; color:#94a3b8;">E-mail: ${escapeHtml(customerEmail)}</div>` : ''}
-              <div><strong>Pacote:</strong> ${escapeHtml(b.service_name)}${b.extras ? ' + ' + escapeHtml(b.extras) : ''}</div>
-              <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Recebido em ${escapeHtml(dt)}</div>
-              <div class="price">CHF ${Number(b.total_price).toFixed(2)}</div>
+              ${st === 'pending' && !b.paymentMode ? '<small>O cliente ainda não confirmou</small>' : ''}
+              <div class="name">${escapeHtml(b.customer_name)}</div>
+              <div>${escapeHtml(b.vehicle)}</div>
+              <div>${escapeHtml(b.address)}</div>
+              <div class="price">${escapeHtml(b.service_name)}${b.extras ? ' + ' + escapeHtml(b.extras) : ''}, CHF ${Number(b.total_price).toFixed(2)}</div>
+              ${customerEmail ? `<small>${escapeHtml(customerEmail)}</small>` : ''}
+              <small class="order-id">${escapeHtml(b.code || '')}, recebido em ${escapeHtml(dt)}</small>
             </div>
 
             <div class="photos-box">
-              <div class="photo-slot">
-                <label>📷 Foto ANTES</label>
-                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${safeId}', 'before', this)" />
-                ${b.before_photo_url ? `<img src="${escapeHtml(b.before_photo_url)}" alt="Antes" />` : ''}
-              </div>
-              <div class="photo-slot">
-                <label>📷 Foto DEPOIS (opcional)</label>
-                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${safeId}', 'after', this)" />
-                ${b.after_photo_url ? `<img src="${escapeHtml(b.after_photo_url)}" alt="Depois" />` : ''}
-              </div>
+              ${[['before', 'antes', b.before_photo_url], ['after', 'depois', b.after_photo_url]].map(([kind, name, url]) => `
+              <label class="photo-slot">
+                ${url ? `<img src="${escapeHtml(url)}" alt="Carro ${name} da lavagem" />` : ''}
+                <span>${url ? `Trocar foto de ${name}` : `Foto de ${name}`}</span>
+                <input type="file" accept="image/*" capture="environment" onchange="handlePhotoChange('${safeId}', '${kind}', this)" />
+              </label>`).join('')}
             </div>
 
             <div class="actions">
-              <button class="act-btn ${st === 'on_the_way' ? 'active' : ''}" onclick="setStatus('${safeId}', 'on_the_way')">A caminho</button>
-              <button class="act-btn ${st === 'washing' ? 'active' : ''}" onclick="setStatus('${safeId}', 'washing')">Lavando</button>
-              <button class="act-btn ${st === 'inspection' ? 'active' : ''}" onclick="setStatus('${safeId}', 'inspection')">Inspeção</button>
-              <button class="act-btn ${st === 'done' ? 'active' : ''}" onclick="setStatus('${safeId}', 'done')">Concluído</button>
+              ${NEXT_STEP[st] ? `<button class="complete-btn" onclick="${st === 'inspection' ? `completeBooking('${safeId}', this)` : `setStatus('${safeId}', '${NEXT_STEP[st][1]}')`}">${NEXT_STEP[st][0]}</button>` : ''}
+              ${PREVIOUS_STATUS[st] ? `<button class="back-btn" onclick="stepBack('${safeId}')">Voltar para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]].toLowerCase())}</button>` : ''}
+              ${st !== 'done' && st !== 'cancelled' ? `<button class="back-btn bad" onclick="cancelBooking('${safeId}')">Cancelar pedido</button>` : ''}
             </div>
-
-            ${PREVIOUS_STATUS[st] ? `<button class="back-btn" onclick="stepBack('${safeId}')">↩ Voltar para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]])}</button>` : ''}
-            ${st !== 'done' && st !== 'cancelled' ? `<button class="complete-btn" onclick="completeBooking('${safeId}', this)">✅ Concluir e avisar cliente</button>` : ''}
-            ${st !== 'done' && st !== 'cancelled' ? `<button class="back-btn" onclick="cancelBooking('${safeId}')">Cancelar pedido e liberar horário</button>` : ''}
           </div>
         `;
       }).join('');
@@ -556,12 +566,6 @@
     const agenda = (() => {
       const ZONE = 'Europe/Zurich';
       const PX = 1.35;
-      const NEXT_STEP = {
-        pending: ['Sair para lá', 'on_the_way'],
-        on_the_way: ['Começar a lavar', 'washing'],
-        washing: ['Terminei, conferir', 'inspection'],
-        inspection: ['Concluir', 'done']
-      };
       const ERRORS = {
         slot_unavailable: 'Esse horário acabou de ser ocupado. Escolha outro.',
         booking_not_movable: 'Só dá para mudar uma lavagem que ainda não começou.',
