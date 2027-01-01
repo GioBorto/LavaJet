@@ -88,6 +88,11 @@ See `.env.example`. New compared with version 1: `BETTER_AUTH_SECRET`, `BETTER_A
 - "SaaS starter": the command has no such template. The landing page, login and private area exist; plans,
   billing and teams do not, because LavaJet takes payment on site.
 
+## Motion
+
+`src/components/motion.tsx` and `src/styles/motion.css` hold the small movements of the booking page; the panel keeps its own in `panel.html`.
+In the panel, steps that cannot be undone are confirmed by holding the button (`data-hold`), not by a dialog. Screen readers get the dialog.
+
 ## Checks
 
 `pnpm typecheck`, `pnpm build`, and `TEST_DATABASE_URL=... pnpm test` with a disposable, migrated and seeded
