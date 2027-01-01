@@ -14,19 +14,28 @@
     .header-actions { display: flex; gap: 8px; align-items: center; }
     .btn-top { background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
     .btn-top:hover { background: #334155; }
-    .btn-top.sound-on { border-color: #38bdf8; color: #7dd3fc; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; }
+    .switch-track { position: relative; width: 38px; height: 22px; border-radius: 999px; background: #475569; transition: background .2s; }
+    .switch-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #fff; transition: left .3s cubic-bezier(.3, 1.4, .5, 1), width .15s, height .15s, top .15s; }
+    .switch[aria-checked="true"] .switch-track { background: #0ea5e9; }
+    .switch[aria-checked="true"] .switch-thumb { left: 19px; }
+    .switch:active .switch-thumb { top: 4px; width: 22px; height: 14px; }
+    .switch[aria-checked="true"]:active .switch-thumb { left: 13px; }
     .alert-banner { display: none; background: #0284c7; color: #fff; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; font-weight: 700; justify-content: space-between; align-items: center; cursor: pointer; }
     .alert-banner.show { display: flex; }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
     .stat { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; border: 1px solid #334155; }
     .stat strong { display: block; font-size: 20px; color: #38bdf8; }
     .stat span { font-size: 11px; color: #94a3b8; }
-    .toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-    .search { width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-size: 13px; outline: none; }
+    .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    /* Ao fechar, a busca espera um instante para o toque em um filtro não errar o alvo. */
+    .search { flex: 0 0 40px; min-width: 0; height: 40px; background: #1e293b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='5.5'/%3E%3Cpath d='m12.5 12.5 4 4'/%3E%3C/svg%3E") 10px center / 18px no-repeat; color: #f8fafc; border: 1px solid #334155; border-radius: 20px; padding: 0 0 0 38px; font-size: 13px; outline: none; cursor: pointer; transition: flex-basis .35s cubic-bezier(.2, 1, .3, 1) .25s, border-color .2s; }
+    .search:focus, .search:not(:placeholder-shown) { flex-basis: 65%; padding-right: 10px; cursor: text; transition-delay: 0s; }
     .search:focus { border-color: #38bdf8; }
-    .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-    .chip { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .chip.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+    .filters { position: relative; display: flex; flex: 1; gap: 6px; min-width: 0; overflow-x: auto; padding-bottom: 2px; }
+    .filter-pill { position: absolute; top: 0; left: 0; border-radius: 999px; background: #0ea5e9; transition: transform .35s cubic-bezier(.3, 1.2, .5, 1), width .3s; }
+    .chip { position: relative; background: transparent; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .chip.active { color: #fff; border-color: transparent; }
     .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; transition: border-color .25s, box-shadow .25s; }
     .card.new-order { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,.35); }
     .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
@@ -51,7 +60,15 @@
     .act-btn.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
     .complete-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
     .back-btn { width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid #475569; background: transparent; color: #cbd5e1; font-weight: 600; font-size: 13px; cursor: pointer; }
-    .complete-btn:disabled { opacity: .6; cursor: not-allowed; }
+    [data-hold] { position: relative; overflow: hidden; isolation: isolate; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    [data-hold]::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(255,255,255,.3); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
+    [data-hold].holding::before { transform: scaleX(1); transition: transform .9s linear; }
+    .skeleton { height: 12px; border-radius: 6px; margin-bottom: 10px; background: linear-gradient(90deg, #334155 25%, #475569 50%, #334155 75%) 0 0 / 200% 100%; animation: shine 1.3s linear infinite; }
+    @keyframes shine { from { background-position: 200% 0; } to { background-position: 0 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton { animation: none; }
+      .search, .filter-pill, .switch-track, .switch-thumb { transition-duration: .01ms; }
+    }
     .empty { text-align: center; color: #94a3b8; padding: 40px 16px; background: #1e293b; border-radius: 14px; border: 1px dashed #334155; }
     .auth-panel { display: flex; gap: 8px; margin-bottom: 12px; }
     .auth-panel input { flex: 1; min-width: 0; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; }
@@ -66,7 +83,7 @@
         <div style="font-size:12px; color:#94a3b8;" id="lastUpdate">Carregando...</div>
       </div>
       <div class="header-actions">
-        <button class="btn-top sound-on" id="soundBtn" onclick="toggleSound()">🔔 Som: Ligado</button>
+        <button class="btn-top switch" id="soundBtn" type="button" role="switch" aria-checked="true" onclick="toggleSound()">Som <span class="switch-track"><span class="switch-thumb"></span></span></button>
         <button class="btn-top" onclick="loadBookings()">↻ Atualizar</button>
       </div>
     </div>
@@ -88,8 +105,9 @@
     </div>
 
     <div class="toolbar">
-      <input class="search" id="searchInput" type="search" placeholder="Buscar por cliente, veículo, endereço ou #ID..." oninput="render()" />
+      <input class="search" id="searchInput" type="search" aria-label="Buscar pedidos" placeholder="Buscar por cliente, veículo, endereço ou #ID..." oninput="render()" />
       <div class="filters">
+        <span class="filter-pill" id="filterPill"></span>
         <button class="chip active" data-filter="active" onclick="setFilter('active', this)">Ativos</button>
         <button class="chip" data-filter="all" onclick="setFilter('all', this)">Todos</button>
         <button class="chip" data-filter="pending" onclick="setFilter('pending', this)">Novos</button>
@@ -176,9 +194,7 @@
 
     function toggleSound() {
       soundEnabled = !soundEnabled;
-      const btn = document.getElementById('soundBtn');
-      btn.textContent = soundEnabled ? '🔔 Som: Ligado' : '🔕 Som: Mudo';
-      btn.classList.toggle('sound-on', soundEnabled);
+      document.getElementById('soundBtn').setAttribute('aria-checked', String(soundEnabled));
       if (soundEnabled) playAlertSound();
     }
 
@@ -204,10 +220,19 @@
       render();
     }
 
+    function movePill() {
+      const chip = document.querySelector('.chip.active');
+      const pill = document.getElementById('filterPill');
+      pill.style.width = `${chip.offsetWidth}px`;
+      pill.style.height = `${chip.offsetHeight}px`;
+      pill.style.transform = `translate(${chip.offsetLeft}px, ${chip.offsetTop}px)`;
+    }
+
     function setFilter(filter, el) {
       currentFilter = filter;
       document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       el.classList.add('active');
+      movePill();
       render();
     }
 
@@ -254,20 +279,15 @@
       }
     }
 
-    async function completeBooking(bookingId, btnEl) {
+    async function completeBooking(bookingId) {
       const booking = allBookings.find(b => b.id === bookingId);
       if (booking?.status !== 'inspection') {
         alert('Conclua as etapas na ordem: a caminho, lavando e inspeção.');
         return;
       }
-      
-      const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
-      btnEl.disabled = true;
-      const oldText = btnEl.textContent;
-      btnEl.textContent = 'Concluindo...';
 
-      btnEl.disabled = false;
-      btnEl.textContent = oldText;
+      const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
+      highlightedIds.delete(bookingId);
       const result = await updateBookingStatus(bookingId, 'done');
       if (!result.ok) return;
       alert(customerEmail
@@ -314,9 +334,63 @@
       const booking = allBookings.find(b => b.id === id);
       const previous = PREVIOUS_STATUS[booking?.status];
       if (!previous) return;
-      if (!confirm(`Voltar este pedido para "${STATUS_LABEL[previous]}"?`)) return;
       await updateBookingStatus(id, previous);
     }
+
+    // Segurar para confirmar: soltar antes do fim cancela.
+    const HOLD_MS = 900;
+    const HOLD_ACTIONS = { complete: completeBooking, back: stepBack };
+    let hold = null;
+    let renderWaiting = false;
+
+    function startHold(btn) {
+      if (hold) return;
+      const { hold: action, id } = btn.dataset;
+      // Fora de ordem não há o que confirmar: mostra o aviso na hora.
+      if (action === 'complete' && allBookings.find(b => b.id === id)?.status !== 'inspection') {
+        completeBooking(id);
+        return;
+      }
+      btn.classList.add('holding');
+      hold = { btn, timer: setTimeout(() => { endHold(); HOLD_ACTIONS[action](id); }, HOLD_MS) };
+    }
+
+    function endHold() {
+      if (!hold) return;
+      clearTimeout(hold.timer);
+      hold.btn.classList.remove('holding');
+      hold = null;
+      if (renderWaiting) render();
+    }
+
+    const listEl = document.getElementById('list');
+    const holdButton = event => event.target.closest?.('[data-hold]');
+    const isPressKey = event => event.key === 'Enter' || event.key === ' ';
+    listEl.addEventListener('pointerdown', event => {
+      const btn = holdButton(event);
+      if (btn && event.button === 0) startHold(btn);
+    });
+    listEl.addEventListener('pointerout', event => {
+      if (hold && !hold.btn.contains(event.relatedTarget)) endHold();
+    });
+    listEl.addEventListener('contextmenu', event => { if (holdButton(event)) event.preventDefault(); });
+    listEl.addEventListener('keydown', event => {
+      const btn = holdButton(event);
+      if (!btn || !isPressKey(event)) return;
+      event.preventDefault();
+      if (!event.repeat) startHold(btn);
+    });
+    listEl.addEventListener('keyup', event => {
+      if (!holdButton(event) || !isPressKey(event)) return;
+      event.preventDefault();
+      endHold();
+    });
+    // Leitores de tela disparam só o clique (detail 0), sem como segurar: usam a confirmação comum.
+    listEl.addEventListener('click', event => {
+      const btn = holdButton(event);
+      if (btn && event.detail === 0 && confirm(`${btn.dataset.ask}?`)) HOLD_ACTIONS[btn.dataset.hold](btn.dataset.id);
+    });
+    ['pointerup', 'pointercancel', 'blur'].forEach(type => window.addEventListener(type, endHold));
 
     function canAdvanceStatus(current, next) {
       return ({
@@ -328,6 +402,9 @@
     }
 
     function render() {
+      // Redesenhar a lista trocaria o botão que está sendo segurado.
+      renderWaiting = Boolean(hold);
+      if (renderWaiting) return;
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
       const filtered = allBookings.filter(b => {
         const st = b.status || 'pending';
@@ -383,11 +460,11 @@
               <button class="act-btn ${st === 'on_the_way' ? 'active' : ''}" onclick="setStatus('${safeId}', 'on_the_way')">A caminho</button>
               <button class="act-btn ${st === 'washing' ? 'active' : ''}" onclick="setStatus('${safeId}', 'washing')">Lavando</button>
               <button class="act-btn ${st === 'inspection' ? 'active' : ''}" onclick="setStatus('${safeId}', 'inspection')">Inspeção</button>
-              <button class="act-btn ${st === 'done' ? 'active' : ''}" onclick="setStatus('${safeId}', 'done')">Concluído</button>
+              <button class="act-btn ${st === 'done' ? 'active' : ''}" data-hold="complete" data-id="${safeId}" data-ask="Concluir este pedido" title="Segure para concluir">Concluído</button>
             </div>
 
-            ${PREVIOUS_STATUS[st] ? `<button class="back-btn" onclick="stepBack('${safeId}')">↩ Voltar para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]])}</button>` : ''}
-            ${st !== 'done' && st !== 'cancelled' ? `<button class="complete-btn" onclick="completeBooking('${safeId}', this)">✅ Concluir e avisar cliente</button>` : ''}
+            ${PREVIOUS_STATUS[st] ? `<button class="back-btn" data-hold="back" data-id="${safeId}" data-ask="Voltar este pedido para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]])}">↩ Segure para voltar a ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]])}</button>` : ''}
+            ${st !== 'done' && st !== 'cancelled' ? `<button class="complete-btn" data-hold="complete" data-id="${safeId}" data-ask="Concluir e avisar o cliente">✅ Segure para concluir e avisar cliente</button>` : ''}
           </div>
         `;
       }).join('');
@@ -397,6 +474,15 @@
       if (!operatorSecret) {
         document.getElementById('list').innerHTML = '<div class="empty">Informe o segredo de operador para carregar os pedidos.</div>';
         return { error: true };
+      }
+      if (!knownIds) {
+        document.getElementById('list').innerHTML = `
+          <div class="card" aria-hidden="true">
+            <div class="skeleton" style="width:55%"></div>
+            <div class="skeleton" style="width:80%"></div>
+            <div class="skeleton" style="width:70%"></div>
+            <div class="skeleton" style="width:25%; height:16px; margin-bottom:0"></div>
+          </div>`.repeat(3);
       }
       let response;
       let result;
@@ -460,6 +546,9 @@
       highlightedIds.delete(id);
       await updateBookingStatus(id, status);
     }
+
+    movePill();
+    window.addEventListener('resize', movePill);
 
     if (operatorSecret) {
       loadBookings().then(({ error }) => {

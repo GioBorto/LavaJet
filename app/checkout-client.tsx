@@ -8,6 +8,7 @@ import {
   type Locale,
   type TranslationKey,
 } from "../lib/i18n";
+import { LiquidDrop, Magnetic, pillStyle, ProgressButton } from "./motion";
 
 export interface CheckoutPackage {
   id: string;
@@ -125,6 +126,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [suggestionStatus, setSuggestionStatus] = useState("");
+  const [searchingAddress, setSearchingAddress] = useState(false);
   const [locationStatus, setLocationStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -151,12 +153,14 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     if (step !== 0 || selectedPlace || query.length < 3) {
       setAddressSuggestions([]);
       setSuggestionStatus("");
+      setSearchingAddress(false);
       return;
     }
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(async () => {
       setSuggestionStatus(t("searchingAddresses"));
+      setSearchingAddress(true);
       try {
         const response = await fetch(`/api/geocode/search?q=${encodeURIComponent(query)}`, {
           method: "GET",
@@ -174,6 +178,8 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           setAddressSuggestions([]);
           setSuggestionStatus(t("addressSuggestionsUnavailable"));
         }
+      } finally {
+        if (!controller.signal.aborted) setSearchingAddress(false);
       }
     }, 300);
 
@@ -419,7 +425,11 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           <span className="brand-mark" aria-hidden="true">✦</span>
           LavaJet
         </a>
-        <nav className="locale-switcher" aria-label={t("languageLabel")}>
+        <nav
+          className="locale-switcher"
+          aria-label={t("languageLabel")}
+          style={pillStyle(supportedLocales.indexOf(locale))}
+        >
           {supportedLocales.map((supportedLocale) => (
             <button
               aria-pressed={locale === supportedLocale}
@@ -621,8 +631,14 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                 setLocationStatus("");
               }}
             />
-            {addressSuggestions.length > 0 && (
-              <ul className="address-suggestions" id="address-suggestions" role="listbox" aria-label={t("addressListLabel")}>
+            {(addressSuggestions.length > 0 || searchingAddress) && (
+              <ul className="address-suggestions" id="address-suggestions" role="listbox" aria-busy={searchingAddress} aria-label={t("addressListLabel")}>
+                {addressSuggestions.length === 0 && [0, 1, 2].map((row) => (
+                  <li className="suggestion-skeleton" key={`skeleton-${row}`} aria-hidden="true">
+                    <span className="skeleton" />
+                    <span className="skeleton" />
+                  </li>
+                ))}
                 {addressSuggestions.map((suggestion) => (
                   <li key={suggestion.id}>
                     <button
@@ -696,13 +712,15 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             </div>
           </div>
 
-          <button
-            className="button primary full-width"
-            type="submit"
-            disabled={!selectedPlace || busy}
-          >
-            {t("continue")} <span aria-hidden="true">→</span>
-          </button>
+          <Magnetic>
+            <button
+              className="button primary full-width"
+              type="submit"
+              disabled={!selectedPlace || busy}
+            >
+              {t("continue")} <span aria-hidden="true">→</span>
+            </button>
+          </Magnetic>
         </form>
       )}
 
@@ -727,10 +745,11 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             onChange={(event) => setCustomerEmail(event.target.value)}
           />
           <div className="button-stack">
-            <button className="button primary full-width" disabled={busy} onClick={() => void createBooking(false)} type="button">
-              {busy ? t("calculating") : t("continue")}
-              {!busy && <span aria-hidden="true">→</span>}
-            </button>
+            <Magnetic>
+              <ProgressButton busy={busy} busyLabel={t("calculating")} className="primary" onClick={() => void createBooking(false)}>
+                {t("continue")} <span aria-hidden="true">→</span>
+              </ProgressButton>
+            </Magnetic>
             <button className="button secondary full-width" disabled={busy} onClick={() => void createBooking(true)} type="button">
               {t("skipForNow")}
             </button>
@@ -750,6 +769,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           </div>
           {confirmation && (
             <div className="confirmation-card" role="status">
+              <LiquidDrop />
               <strong>{t("confirmationTitle")}</strong>
               <span>{t("confirmationId")}: {confirmation.booking.id}</span>
               <span>{t("currentStatus")}: {confirmation.booking.status === "pending" ? t("pendingStatus") : t("confirmedDemoStatus")}</span>
@@ -773,9 +793,11 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                 <span>{t("pspUnavailable")}</span>
               </div>
               <div className="button-stack">
-                <button className="button success-button full-width" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
-                  {busy ? t("registering") : t("payOnSite")}
-                </button>
+                <Magnetic>
+                  <ProgressButton busy={busy} busyLabel={t("registering")} className="success-button" disabled={!confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")}>
+                    {t("payOnSite")}
+                  </ProgressButton>
+                </Magnetic>
               </div>
             </>
           )}
