@@ -22,22 +22,35 @@
     #lastUpdate { color: var(--soft); font-size: 14px; }
     .header-actions { display: flex; gap: 18px; }
     .btn-top { min-height: 44px; padding: 0; border: 0; background: none; color: var(--lake); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+    .switch { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); text-decoration: none; }
+    .switch i { position: relative; width: 42px; height: 24px; border-radius: 999px; background: #74879c; transition: background .2s; }
+    .switch i::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 999px; background: #fff; transition: left .3s cubic-bezier(.3, 1.4, .5, 1), top .15s, width .15s, height .15s; }
+    .switch[aria-checked="true"] i { background: var(--lake); }
+    .switch[aria-checked="true"] i::before { left: 21px; }
+    .switch:active i::before { top: 4px; width: 25px; height: 16px; }
+    .switch[aria-checked="true"]:active i::before { left: 14px; }
     .alert-banner { display: none; width: 100%; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; padding: 13px 16px; border: 0; border-radius: 6px; background: var(--sponge); font-weight: 700; text-align: left; }
     .alert-banner.show { display: flex; }
     .auth-panel { display: flex; gap: 8px; margin-bottom: 14px; }
     .auth-panel input, .search { width: 100%; min-width: 0; min-height: 50px; padding: 10px 13px; border: 1.5px solid #74879c; border-radius: 6px; background: #fff; }
     .auth-panel button { padding: 0 24px; border: 0; border-radius: 999px; background: var(--sponge); font-weight: 700; }
-    .tabs { display: flex; gap: 26px; margin-bottom: 16px; border-bottom: 1.5px solid var(--rule); }
-    .tabs button { min-height: 48px; margin-bottom: -1.5px; padding: 0; border: 0; border-bottom: 4px solid transparent; background: none; color: var(--soft); font-size: 21px; font-weight: 600; }
-    .tabs button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+    /* Fechada, a busca é só a lupa. Ela espera um instante para fechar, para o toque em um filtro não errar o alvo. */
+    .search { flex: 0 0 48px; min-width: 0; height: 48px; padding: 0 0 0 46px; border: 1.5px solid #74879c; border-radius: 6px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230b2545' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='9' r='6'/%3E%3Cpath d='m13.5 13.5 4.5 4.5'/%3E%3C/svg%3E") 13px center / 20px no-repeat; cursor: pointer; transition: flex-basis .35s cubic-bezier(.2, 1, .3, 1) .25s; }
+    .search:focus, .search:not(:placeholder-shown) { flex-basis: 72%; padding-right: 10px; cursor: text; transition-delay: 0s; }
+    .glide { position: absolute; bottom: 0; left: 0; width: 0; height: 4px; background: var(--ink); pointer-events: none; transition: transform .35s cubic-bezier(.3, 1.2, .5, 1), width .3s; }
+    .tabs { position: relative; display: flex; gap: 26px; margin-bottom: 16px; border-bottom: 1.5px solid var(--rule); }
+    .tabs button { min-height: 48px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 21px; font-weight: 600; }
+    .tabs .glide { bottom: -1.5px; }
+    .tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
 
     .stats { display: flex; flex-wrap: wrap; gap: 6px 30px; margin-bottom: 14px; }
     .stat strong { margin-right: 5px; font-size: 21px; font-weight: 700; }
     .stat span { color: var(--soft); font-size: 15px; }
-    .toolbar { display: grid; gap: 6px; margin-bottom: 16px; }
-    .filters { display: flex; gap: 20px; overflow-x: auto; }
+    .toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+    .filters { position: relative; display: flex; flex: 1; gap: 20px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .filters .glide { bottom: 5px; height: 3px; }
     .chip { min-height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 16px; white-space: nowrap; }
-    .chip.active { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
+    .chip.active { color: var(--ink); font-weight: 700; }
     .card { margin-bottom: 14px; padding: 16px; border-left: 6px solid var(--rule); border-radius: 6px; background: #fff; }
     .card.new-order { border-color: var(--sponge); background: #fffbea; }
     .card.s-on_the_way { border-color: var(--lake); }
@@ -59,9 +72,20 @@
     .photo-slot img { width: 100%; height: 110px; margin-bottom: 6px; border-radius: 4px; object-fit: cover; }
     .actions { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 12px; }
     .complete-btn { flex: 1 0 100%; min-height: 52px; padding: 8px 20px; border: 0; border-radius: 999px; background: var(--sponge); font-size: 19px; font-weight: 700; }
-    .complete-btn:disabled { opacity: .6; }
     .back-btn { min-height: 44px; padding: 0; border: 0; background: none; color: var(--lake); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
     .back-btn.bad { color: var(--alarm); }
+    /* Segurar para confirmar: a cor enche o botão. */
+    [data-hold] { --fill: #e0a800; position: relative; overflow: hidden; isolation: isolate; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    .ag-next [data-hold] { flex-basis: 100%; }
+    [data-hold]::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--fill); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
+    [data-hold].holding::before { transform: none; transition: transform .9s linear; }
+    .back-btn[data-hold] { --fill: #cfe2f4; margin: 0 -8px; padding: 0 8px; border-radius: 6px; }
+    .skeleton { height: 16px; margin-bottom: 12px; border-radius: 6px; background: linear-gradient(90deg, #dce6ef 25%, #f0f5fa 50%, #dce6ef 75%) 0 0 / 200% 100%; animation: shine 1.4s linear infinite; }
+    @keyframes shine { from { background-position: 200% 0; } to { background-position: 0 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton { animation: none; }
+      .search, .glide, .switch i, .switch i::before { transition: none; }
+    }
     .empty { padding: 34px 16px; color: var(--soft); text-align: center; }
 
     /* Agenda */
@@ -113,6 +137,7 @@
     .ag-found button { place-items: center start; border-radius: 6px; font-size: 16px; font-weight: 500; text-align: left; }
     .ag-error { color: var(--alarm); font-weight: 600; }
     #agendaToast { position: fixed; z-index: 5; bottom: 18px; left: 50%; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100% - 28px); padding: 10px 18px; border-radius: 6px; background: var(--ink); color: #fff; font-weight: 600; transform: translateX(-50%); }
+    #agendaToast:not(:has(button)) { pointer-events: none; }
     #agendaToast button { min-height: 44px; border: 0; background: none; color: var(--sponge); text-decoration: underline; }
   </style>
 </head>
@@ -124,7 +149,7 @@
         <div id="lastUpdate">Painel do lavador</div>
       </div>
       <div class="header-actions">
-        <button class="btn-top sound-on" id="soundBtn" onclick="toggleSound()">Som ligado</button>
+        <button class="btn-top switch" type="button" role="switch" aria-checked="true" id="soundBtn" onclick="toggleSound()">Som <i></i></button>
         <button class="btn-top" onclick="agenda.reload(); loadBookings()">Atualizar</button>
       </div>
     </div>
@@ -142,6 +167,7 @@
     <div class="tabs" id="tabs" role="group" aria-label="Escolha a vista" hidden>
       <button type="button" data-view="agenda" aria-pressed="true">Agenda</button>
       <button type="button" data-view="orders" aria-pressed="false">Pedidos</button>
+      <i class="glide"></i>
     </div>
 
     <section id="agenda" hidden></section>
@@ -164,10 +190,14 @@
         <button class="chip" data-filter="inspection" onclick="setFilter('inspection', this)">Inspeção</button>
         <button class="chip" data-filter="done" onclick="setFilter('done', this)">Concluído</button>
         <button class="chip" data-filter="cancelled" onclick="setFilter('cancelled', this)">Cancelados</button>
+        <i class="glide"></i>
       </div>
     </div>
 
-    <div id="list"></div>
+    <div id="list">
+      <div class="card" aria-hidden="true"><div class="skeleton" style="width:60%;height:24px"></div><div class="skeleton" style="width:40%"></div><div class="skeleton" style="width:80%"></div></div>
+      <div class="card" aria-hidden="true"><div class="skeleton" style="width:52%;height:24px"></div><div class="skeleton" style="width:46%"></div><div class="skeleton" style="width:70%"></div></div>
+    </div>
     </div>
   </div>
   <dialog id="agendaDialog" aria-label="Detalhes da agenda"><div id="agendaBox"></div></dialog>
@@ -263,9 +293,7 @@
 
     function toggleSound() {
       soundEnabled = !soundEnabled;
-      const btn = document.getElementById('soundBtn');
-      btn.textContent = soundEnabled ? 'Som ligado' : 'Som desligado';
-      btn.classList.toggle('sound-on', soundEnabled);
+      document.getElementById('soundBtn').setAttribute('aria-checked', String(soundEnabled));
       if (soundEnabled) playAlertSound();
     }
 
@@ -291,10 +319,23 @@
       render();
     }
 
+    // A linha embaixo da aba e do filtro escolhidos desliza até o lugar.
+    function glide() {
+      document.querySelectorAll('.glide').forEach(line => {
+        const chosen = line.parentElement.querySelector('.active, [aria-pressed="true"]');
+        if (!chosen.offsetWidth) return;
+        line.style.width = `${chosen.offsetWidth}px`;
+        line.style.transform = `translateX(${chosen.offsetLeft}px)`;
+      });
+    }
+    window.addEventListener('resize', glide);
+    document.fonts.ready.then(glide);
+
     function setFilter(filter, el) {
       currentFilter = filter;
       document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       el.classList.add('active');
+      glide();
       render();
     }
 
@@ -341,20 +382,15 @@
       }
     }
 
-    async function completeBooking(bookingId, btnEl) {
+    async function completeBooking(bookingId) {
       const booking = allBookings.find(b => b.id === bookingId);
       if (booking?.status !== 'inspection') {
         alert('Conclua as etapas na ordem: a caminho, lavando e inspeção.');
         return;
       }
-      
-      const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
-      btnEl.disabled = true;
-      const oldText = btnEl.textContent;
-      btnEl.textContent = 'Concluindo...';
 
-      btnEl.disabled = false;
-      btnEl.textContent = oldText;
+      const customerEmail = typeof booking?.customer_email === 'string' ? booking.customer_email.trim() : '';
+      highlightedIds.delete(bookingId);
       const result = await updateBookingStatus(bookingId, 'done');
       if (!result.ok) return;
       alert(customerEmail
@@ -403,7 +439,6 @@
       const booking = allBookings.find(b => b.id === id);
       const previous = PREVIOUS_STATUS[booking?.status];
       if (!previous) return;
-      if (!confirm(`Voltar este pedido para "${STATUS_LABEL[previous]}"?`)) return;
       await updateBookingStatus(id, previous);
     }
 
@@ -413,6 +448,74 @@
       if (!confirm(`Cancelar o pedido de ${booking.customer_name}? Isso não pode ser desfeito e o cliente não é avisado automaticamente.`)) return;
       await updateBookingStatus(id, 'cancelled');
     }
+
+    // Segurar para confirmar. Soltar antes do fim não faz nada e explica o que o botão faria.
+    const HOLD_MS = 900;
+    const HOLD_ACTIONS = {
+      complete: completeBooking,
+      back: stepBack,
+      agendaStep: id => agenda.finish(id)
+    };
+    let hold = null;
+    let drawAfterHold = false;
+
+    function startHold(btn) {
+      if (hold) return;
+      const { hold: action, id } = btn.dataset;
+      btn.classList.add('holding');
+      hold = { btn, timer: setTimeout(() => { endHold(); document.getElementById('agendaToast').hidden = true; HOLD_ACTIONS[action](id); }, HOLD_MS) };
+    }
+    function endHold() {
+      if (!hold) return;
+      clearTimeout(hold.timer);
+      hold.btn.classList.remove('holding');
+      hold = null;
+      if (drawAfterHold) { drawAfterHold = false; render(); agenda.draw(); }
+    }
+    function releaseHold() {
+      if (!hold) return;
+      const { ask } = hold.btn.dataset;
+      endHold();
+      agenda.notice(`Segure até encher. ${ask}`);
+    }
+    // Redesenhar a tela trocaria o botão que está sendo segurado.
+    function waitForHold() {
+      if (hold) drawAfterHold = true;
+      return Boolean(hold);
+    }
+
+    const holdButton = event => event.target.closest?.('[data-hold]');
+    const isPressKey = event => event.key === 'Enter' || event.key === ' ';
+    document.addEventListener('pointerdown', event => {
+      const btn = holdButton(event);
+      if (btn && event.button === 0) startHold(btn);
+    });
+    document.addEventListener('pointerout', event => {
+      if (hold && !hold.btn.contains(event.relatedTarget)) endHold();
+    });
+    document.addEventListener('contextmenu', event => { if (holdButton(event)) event.preventDefault(); });
+    document.addEventListener('keydown', event => {
+      const btn = holdButton(event);
+      if (!btn || !isPressKey(event)) return;
+      event.preventDefault();
+      if (!event.repeat) startHold(btn);
+    });
+    document.addEventListener('keyup', event => {
+      if (!isPressKey(event)) return;
+      if (holdButton(event)) event.preventDefault();
+      releaseHold();
+    });
+    // Leitores de tela só enviam o clique (detail 0), sem como segurar: usam a pergunta comum.
+    document.addEventListener('click', event => {
+      const btn = holdButton(event);
+      if (btn && event.detail === 0 && confirm(btn.dataset.ask)) HOLD_ACTIONS[btn.dataset.hold](btn.dataset.id);
+    });
+    // Na captura, porque o pointerout do toque vem logo depois do pointerup.
+    window.addEventListener('pointerup', releaseHold, true);
+    window.addEventListener('pointercancel', endHold);
+    window.addEventListener('blur', endHold);
+    const holdData = (action, id, ask) => `data-hold="${action}" data-id="${escapeHtml(id)}" data-ask="${escapeHtml(ask)}"`;
+    const finishAsk = b => `Concluir a lavagem de ${b.customer_name}? Depois não dá para voltar atrás.`;
 
     function canAdvanceStatus(current, next) {
       return ({
@@ -424,6 +527,7 @@
     }
 
     function render() {
+      if (waitForHold()) return;
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
       const filtered = allBookings.filter(b => {
         const st = b.status || 'pending';
@@ -484,8 +588,8 @@
             </div>
 
             <div class="actions">
-              ${NEXT_STEP[st] ? `<button class="complete-btn" onclick="${st === 'inspection' ? `completeBooking('${safeId}', this)` : `setStatus('${safeId}', '${NEXT_STEP[st][1]}')`}">${NEXT_STEP[st][0]}</button>` : ''}
-              ${PREVIOUS_STATUS[st] ? `<button class="back-btn" onclick="stepBack('${safeId}')">Voltar para ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]].toLowerCase())}</button>` : ''}
+              ${NEXT_STEP[st] ? `<button class="complete-btn" ${st === 'inspection' ? holdData('complete', b.id, finishAsk(b)) : `onclick="setStatus('${safeId}', '${NEXT_STEP[st][1]}')"`}>${st === 'inspection' ? 'Segure para concluir' : NEXT_STEP[st][0]}</button>` : ''}
+              ${PREVIOUS_STATUS[st] ? `<button class="back-btn" ${holdData('back', b.id, `Voltar este pedido para "${STATUS_LABEL[PREVIOUS_STATUS[st]]}"?`)}>Segure para voltar: ${escapeHtml(STATUS_LABEL[PREVIOUS_STATUS[st]].toLowerCase())}</button>` : ''}
               ${st !== 'done' && st !== 'cancelled' ? `<button class="back-btn bad" onclick="cancelBooking('${safeId}')">Cancelar pedido</button>` : ''}
             </div>
           </div>
@@ -661,10 +765,18 @@
         return `<a class="ag-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target)}">Abrir no mapa</a>`;
       };
 
+      // Concluir não tem volta, então pede para segurar; as outras etapas têm "Desfazer".
+      const stepButton = b => b.status === 'inspection'
+        ? `<button type="button" class="ag-btn main" ${holdData('agendaStep', b.id, finishAsk(b))}>Segure para concluir</button>`
+        : `<button type="button" class="ag-btn main" data-do="step" data-id="${escapeHtml(b.id)}">${NEXT_STEP[b.status || 'pending'][0]}</button>`;
+
       function draw() {
-        if (!operatorSecret || view !== 'agenda') return;
+        if (!operatorSecret || view !== 'agenda' || waitForHold()) return;
         if (!schedule) {
-          root.innerHTML = `<div class="ag-closed"><p>${failed ? 'Não foi possível carregar a agenda. Toque em Atualizar.' : 'Carregando a agenda...'}</p></div>`;
+          root.innerHTML = failed
+            ? '<div class="ag-closed"><p>Não foi possível carregar a agenda. Toque em Atualizar.</p></div>'
+            : `<div role="status" aria-label="Carregando a agenda"><div class="ag-days">${'<span class="skeleton" style="flex:none;width:74px;height:84px;margin:0"></span>'.repeat(7)}</div>
+              <div class="ag-next"><div class="skeleton" style="width:45%;margin:0"></div><div class="skeleton" style="width:30%;height:44px;margin:0"></div><div class="skeleton" style="width:75%;margin:0"></div></div></div>`;
           return;
         }
         const now = local(Date.now());
@@ -693,7 +805,7 @@
                 : `Próxima lavagem, ${dayName(next.date, { weekday: 'long', day: 'numeric', month: 'long' })}`;
           card = `<div class="ag-next"><p>${escapeHtml(label)}</p><p class="time">${clock(next.start)}</p>
             <p><b>${escapeHtml(next.b.customer_name)}</b>, ${escapeHtml(next.b.vehicle)}<br>${escapeHtml(next.b.address)}<br>${escapeHtml(next.b.service_name)}, ${money(next.b.total_price)}</p>
-            <div class="ag-row"><button type="button" class="ag-btn main" data-do="step" data-id="${escapeHtml(next.id)}">${NEXT_STEP[next.status][0]}</button>${mapLink(next.b)}</div></div>`;
+            <div class="ag-row">${stepButton(next.b)}${mapLink(next.b)}</div></div>`;
         }
 
         const untimed = allBookings.filter(b => !b.scheduled_at && b.status !== 'done' && b.status !== 'cancelled').length;
@@ -776,7 +888,7 @@
           <dt>Pacote</dt><dd>${escapeHtml(b.service_name)}, ${length(w.end - w.start)}${b.workflow === 'PICKUP_WASH_RETURN' ? ', buscar e devolver' : ''}</dd>
           <dt>Receber</dt><dd>${money(b.total_price)}, no local</dd>
           <dt>Etapa</dt><dd>${escapeHtml(STATUS_LABEL[w.status])}</dd></dl>
-          ${live ? `<button type="button" class="ag-btn main" data-do="step" data-id="${escapeHtml(b.id)}">${NEXT_STEP[w.status][0]}</button>
+          ${live ? `${stepButton(b)}
           <div class="ag-row">${mapLink(b)}${w.status === 'pending' ? `<button type="button" class="ag-btn" data-do="move" data-id="${escapeHtml(b.id)}">Mudar horário</button>` : ''}</div>
           <button type="button" class="ag-btn bad" data-do="cancel" data-id="${escapeHtml(b.id)}">Cancelar lavagem</button>` : ''}`);
       }
@@ -785,7 +897,6 @@
         const from = b.status;
         const [, to] = NEXT_STEP[from] || [];
         if (!to) return;
-        if (to === 'done' && !confirm(`Concluir a lavagem de ${b.customer_name}? Depois não dá para voltar atrás.`)) return;
         const result = await updateBookingStatus(b.id, to);
         if (!result.ok) return;
         closeDialog();
@@ -995,6 +1106,7 @@
         root.hidden = view !== 'agenda';
         $('orders').hidden = view !== 'orders';
         document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+        glide();
         draw();
       }
       $('tabs').addEventListener('click', event => { const next = event.target.dataset.view; if (next) setView(next); });
@@ -1006,7 +1118,10 @@
           if (!schedule || Date.now() - loadedAt > 300000) loadSchedule();
           else draw();
         },
-        reload() { loadedAt = 0; }
+        reload() { loadedAt = 0; },
+        draw,
+        notice(message) { fail(new Error(message)); },
+        finish(id) { const b = find(id); if (b) change(() => step(b)); }
       };
     })();
 

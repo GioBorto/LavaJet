@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { daytimeScript } from "../lib/daytime";
 import WaterBackground from "./water-background";
 import "./globals.css";
+import "./motion.css";
 
 export const metadata: Metadata = {
   title: "LavaJet, lavaggio auto in tutto il Ticino",

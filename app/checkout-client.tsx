@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import Car from "./car";
 import CarTransition from "./car-transition";
+import { PressButton, WaterDrop } from "./motion";
 import {
   resolveLocale,
   supportedLocales,
@@ -135,6 +136,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [suggestionStatus, setSuggestionStatus] = useState("");
+  const [searchingAddress, setSearchingAddress] = useState(false);
   const [locationStatus, setLocationStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -186,12 +188,14 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
     if (step !== 1 || selectedPlace || query.length < 3) {
       setAddressSuggestions([]);
       setSuggestionStatus("");
+      setSearchingAddress(false);
       return;
     }
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(async () => {
       setSuggestionStatus(t("searchingAddresses"));
+      setSearchingAddress(true);
       try {
         const response = await fetch(`/api/geocode/search?q=${encodeURIComponent(query)}`, {
           method: "GET",
@@ -209,6 +213,8 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           setAddressSuggestions([]);
           setSuggestionStatus(t("addressSuggestionsUnavailable"));
         }
+      } finally {
+        if (!controller.signal.aborted) setSearchingAddress(false);
       }
     }, 300);
 
@@ -539,7 +545,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
       {transition && <CarTransition direction={transition} dirt={dirt} />}
       <header className="top">
         <a className="brand" href="/" aria-label={t("brandLabel")}>LavaJet</a>
-        <nav className="languages" aria-label={t("languageLabel")}>
+        <nav className="languages" aria-label={t("languageLabel")} style={{ "--chosen": supportedLocales.indexOf(locale) } as CSSProperties}>
           {supportedLocales.map((supportedLocale) => (
             <button
               aria-pressed={locale === supportedLocale}
@@ -671,7 +677,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
               {selectedPackage && (
                 <p><b>{currency.format(selectedPackage.basePriceCents / 100)}</b> {t("priceNote")}</p>
               )}
-              <button className="button" type="submit">{t("continue")}</button>
+              <PressButton type="submit">{t("continue")}</PressButton>
             </div>
           </form>
         )}
@@ -710,8 +716,11 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                       }
                     }}
                   />
-                  {addressSuggestions.length > 0 && (
-                    <ul className="suggestions" id="address-suggestions" aria-label={t("addressListLabel")}>
+                  {(addressSuggestions.length > 0 || searchingAddress) && (
+                    <ul className="suggestions" id="address-suggestions" aria-busy={searchingAddress} aria-label={t("addressListLabel")}>
+                      {addressSuggestions.length === 0 && [0, 1, 2].map((row) => (
+                        <li aria-hidden="true" key={`skeleton-${row}`}><div className="skeleton" /></li>
+                      ))}
                       {addressSuggestions.map((suggestion) => (
                         <li key={suggestion.id}>
                           <button type="button" onClick={() => chooseAddress(suggestion)}>{suggestion.label}</button>
@@ -763,7 +772,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
             {errorMessage}
             <div className="next">
               <button className="link" disabled={busy} onClick={() => changeStep(0)} type="button">{t("backToService")}</button>
-              <button className="button" disabled={busy} type="submit">{busy ? t("calculating") : t("seeTotal")}</button>
+              <PressButton busy={busy} busyLabel={t("calculating")} type="submit">{t("seeTotal")}</PressButton>
             </div>
           </form>
         )}
@@ -772,7 +781,7 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
           <section aria-labelledby="summary-title">
             {confirmation ? (
               <div className="confirmed" role="status">
-                <h2 id="summary-title">{t("confirmationTitle")}</h2>
+                <h2 id="summary-title"><WaterDrop />{t("confirmationTitle")}</h2>
                 <p className="code"><span>{t("bookingCode")}</span> <b>{confirmation.booking.code}</b></p>
                 <p className="hint">{t("keepCode")}</p>
               </div>
@@ -806,9 +815,9 @@ export default function CheckoutClient({ packages }: { packages: CheckoutPackage
                 })} type="button">
                   {t("back")}
                 </button>
-                <button className="button" disabled={busy || !confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")} type="button">
-                  {busy ? t("registering") : t("payOnSite")}
-                </button>
+                <PressButton busy={busy} busyLabel={t("registering")} disabled={!confirmationKey} onClick={() => void choosePayment("PAY_ON_SITE")}>
+                  {t("payOnSite")}
+                </PressButton>
               </div>
             )}
           </section>
