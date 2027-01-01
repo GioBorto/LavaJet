@@ -1,4 +1,11 @@
 import type { Coordinates } from "./geo";
+import { isOutsideServiceRegion } from "./service-region";
+
+/** Nominatim refuses requests that do not identify the application. */
+export const GEOCODER_HEADERS = {
+  Accept: "application/json",
+  "User-Agent": "LavaJetDev/1.0 (contato@lavajet.ch)",
+} as const;
 
 export interface AddressToGeocode {
   addressLine: string;
@@ -26,7 +33,7 @@ export interface ReverseGeocodedAddress {
 }
 
 export class GeocodingError extends Error {
-  constructor(readonly code: "NOT_CONFIGURED" | "NOT_FOUND" | "PROVIDER_ERROR") {
+  constructor(readonly code: "NOT_CONFIGURED" | "NOT_FOUND" | "OUT_OF_REGION" | "PROVIDER_ERROR") {
     super(code);
     this.name = "GeocodingError";
   }
@@ -69,13 +76,14 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
       url.searchParams.set("countrycodes", (address.countryCode ?? "CH").toLowerCase());
     }
     url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "1");
 
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: GEOCODER_HEADERS,
         signal,
       });
     } catch {
@@ -96,6 +104,10 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     const first = payload[0];
     if (typeof first !== "object" || first === null) {
       throw new GeocodingError("PROVIDER_ERROR");
+    }
+    const found = (first as Record<string, unknown>).address;
+    if (typeof found === "object" && found !== null && isOutsideServiceRegion(found as Record<string, unknown>)) {
+      throw new GeocodingError("OUT_OF_REGION");
     }
     const lat = Number((first as Record<string, unknown>).lat);
     const lng = Number((first as Record<string, unknown>).lon);
@@ -126,7 +138,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: GEOCODER_HEADERS,
         signal,
       });
     } catch {
@@ -146,6 +158,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     const address = typeof record.address === "object" && record.address !== null
       ? record.address as Record<string, unknown>
       : {};
+    if (isOutsideServiceRegion(address)) throw new GeocodingError("OUT_OF_REGION");
     return formatAddressResult(record, address);
   }
 
@@ -153,7 +166,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     const url = this.endpointUrl("search");
     url.searchParams.set("q", query);
     url.searchParams.set("countrycodes", "ch");
-    url.searchParams.set("viewbox", "8.4,46.3,9.3,45.7");
+    url.searchParams.set("viewbox", "8.38,46.64,9.17,45.81");
     url.searchParams.set("bounded", "0");
     url.searchParams.set("addressdetails", "1");
     url.searchParams.set("format", "jsonv2");
@@ -163,7 +176,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
     try {
       response = await this.fetchImpl(url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: GEOCODER_HEADERS,
         signal,
       });
     } catch {
@@ -185,7 +198,7 @@ export class NominatimGeocoderProvider implements GeocoderProvider {
       const address = typeof record.address === "object" && record.address !== null
         ? record.address as Record<string, unknown>
         : {};
-      if (address.country_code !== "ch") return [];
+      if (address.country_code !== "ch" || isOutsideServiceRegion(address)) return [];
       const formatted = formatAddressResult(record, address);
       const lat = Number(record.lat);
       const lng = Number(record.lon);
@@ -219,6 +232,7 @@ function formatAddressResult(
   const road = text("road", "pedestrian", "residential", "footway", "path", "name");
   const houseNumber = text("house_number");
   const addressLine = [road, houseNumber].filter(Boolean).join(" ")
+    || (typeof record.name === "string" && record.name.trim().length >= 4 ? record.name.trim() : "")
     || (typeof record.display_name === "string" ? record.display_name.trim() : "");
   if (!addressLine) return null;
   const city = text("city", "town", "village", "municipality", "hamlet");

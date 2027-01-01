@@ -64,10 +64,13 @@ variables*, com escopo que inclua **Functions**. Nunca use o prefixo `NEXT_PUBLI
 | `DIRECT_URL` | Supabase, *Session pooler* (porta 5432) |
 | `BOOKING_API_SECRET` | Senha do painel `/lavador`: `openssl rand -hex 32` |
 | `BOOKING_RATE_LIMIT_HMAC_SECRET` | Outro valor: `openssl rand -hex 32` |
-| `MAX_SERVICE_RADIUS_KM` | `25` |
-| `TRAVEL_BANDS_KM` | `5,10,15,20,25` |
-| `TRAVEL_BANDS_FEES_CENTS` | `0,500,1000,1500,2000` |
+| `MAX_SERVICE_RADIUS_KM` | `100` |
+| `TRAVEL_BANDS_KM` | `5,10,15,20,25,40,60,80,100` |
+| `TRAVEL_BANDS_FEES_CENTS` | `0,500,1000,1500,2000,3500,5000,7000,9000` |
+| `BOOKING_OPEN_DAYS`, `BOOKING_OPEN_TIME`, `BOOKING_CLOSE_TIME` | Opcionais: dias e horas de trabalho. Padrão: segunda a sábado (`1,2,3,4,5,6`), `08:00` às `18:00`; as outras opções de horário estão no `.env.example` |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Opcionais: sem elas, o pedido funciona e o e-mail não sai |
+
+A agenda do painel `/lavador` fecha dias e horários pela tabela `schedule_blocks` (migração `0006`). Aplique a migração antes de publicar esta versão. O site aceita só endereços do Ticino; `MAX_SERVICE_RADIUS_KM` e as faixas de deslocamento definem até onde e por quanto.
 
 As migrações não rodam no deploy. Execute `npx prisma migrate deploy` antes de
 publicar uma versão que altere o banco.

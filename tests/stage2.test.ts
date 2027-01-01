@@ -1,6 +1,7 @@
 import { BookingEventType, NotificationStatus } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { handleAddressSearch } from "../lib/address-search";
+import { isOutsideServiceRegion } from "../lib/service-region";
 import { isPlaceSignatureValid, signPlace } from "../lib/place-signature";
 import {
   NominatimGeocoderProvider,
@@ -99,7 +100,19 @@ describe("Melide server-side domain", () => {
                 town: "Melide",
               },
             },
+            {
+              place_id: 124, display_name: "Via Lugano 1, 6815 Melide, Switzerland", lat: "45.9531", lon: "8.957",
+              address: { road: "Via Lugano", house_number: "1", postcode: "6815", town: "Melide" },
+            },
+            {
+              place_id: 125, name: "Melide", display_name: "Melide, Circolo di Carona, Ticino, 6815, Schweiz", lat: "45.955", lon: "8.947",
+              address: { postcode: "6815", town: "Melide" },
+            },
             { place_id: 456, display_name: "<invalid>", lat: "NaN", lon: "8.9" },
+            {
+              place_id: 789, display_name: "Bahnhofstrasse 1, 8001 Zürich", lat: "47.37", lon: "8.54",
+              address: { road: "Bahnhofstrasse", "ISO3166-2-lvl4": "CH-ZH", country_code: "ch" },
+            },
           ]);
         },
       },
@@ -109,23 +122,45 @@ describe("Melide server-side domain", () => {
     await expect(response.json()).resolves.toEqual({
       results: [{
         id: 123,
-        label: "Via Lugano 1, 6815 Melide, Switzerland",
+        label: "Via Lugano 1, 6815 Melide",
         street: "Via Lugano 1",
         postcode: "6815",
         city: "Melide",
         lat: 45.953,
         lng: 8.957,
         signature: expect.stringMatching(/^[0-9a-f]{64}$/),
-      }],
+      }, expect.objectContaining({ id: 125, label: "6815 Melide", street: "Melide" })],
     });
     expect(requestUrl?.pathname).toBe("/search");
     expect(requestUrl?.searchParams.get("format")).toBe("jsonv2");
     expect(requestUrl?.searchParams.get("addressdetails")).toBe("1");
     expect(requestUrl?.searchParams.get("countrycodes")).toBe("ch");
-    expect(requestUrl?.searchParams.get("limit")).toBe("5");
+    expect(requestUrl?.searchParams.get("limit")).toBe("10");
     expect(requestUrl?.searchParams.get("q")).toBe("6815 Melide");
     expect(requestHeaders?.get("user-agent"))
       .toBe("LavaJetDev/1.0 (contato@lavajet.ch)");
+  });
+
+  it("identifies the application in every request to the map service", async () => {
+    const agents: Array<string | null> = [];
+    const provider = new NominatimGeocoderProvider("https://nominatim.example.invalid", async (_input, init) => {
+      agents.push(new Headers(init?.headers).get("user-agent"));
+      return Response.json([]);
+    });
+    const { signal } = new AbortController();
+    await provider.geocode({ addressLine: "Via Lugano 1" }, signal);
+    await provider.search("Melide", signal);
+    await provider.reverse({ lat: 45.953, lng: 8.957 }, signal);
+    expect(agents).toEqual(Array(3).fill("LavaJetDev/1.0 (contato@lavajet.ch)"));
+  });
+
+  it("serves the whole canton of Ticino and nothing beyond it", () => {
+    expect(isOutsideServiceRegion({ "ISO3166-2-lvl4": "CH-TI", town: "Airolo", country_code: "ch" })).toBe(false);
+    expect(isOutsideServiceRegion({ state: "Ticino", country_code: "ch" })).toBe(false);
+    expect(isOutsideServiceRegion({ town: "Melide" })).toBe(false);
+    expect(isOutsideServiceRegion({ "ISO3166-2-lvl4": "CH-GR", village: "Roveredo" })).toBe(true);
+    expect(isOutsideServiceRegion({ state: "Zürich", country_code: "ch" })).toBe(true);
+    expect(isOutsideServiceRegion({ city: "Como", country_code: "it" })).toBe(true);
   });
 
   it("invalidates a place signature when any address or coordinate field changes", () => {
@@ -284,7 +319,7 @@ describe("Melide server-side domain", () => {
     ]);
     expect(requestedUrl?.searchParams.get("q")).toBe("6815 Melide");
     expect(requestedUrl?.searchParams.get("countrycodes")).toBe("ch");
-    expect(requestedUrl?.searchParams.get("viewbox")).toBe("8.4,46.3,9.3,45.7");
+    expect(requestedUrl?.searchParams.get("viewbox")).toBe("8.38,46.64,9.17,45.81");
     expect(requestedUrl?.searchParams.get("limit")).toBe("5");
   });
 

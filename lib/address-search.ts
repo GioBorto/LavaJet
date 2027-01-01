@@ -1,3 +1,5 @@
+import { GEOCODER_HEADERS } from "./geocoding";
+import { isOutsideServiceRegion } from "./service-region";
 import { z } from "zod";
 import { signPlace } from "./place-signature";
 
@@ -56,7 +58,9 @@ export async function handleAddressSearch(
   endpoint.searchParams.set("format", "jsonv2");
   endpoint.searchParams.set("addressdetails", "1");
   endpoint.searchParams.set("countrycodes", "ch");
-  endpoint.searchParams.set("limit", "5");
+  // Prefer Ticino; results from other cantons are dropped below.
+  endpoint.searchParams.set("viewbox", "8.38,46.64,9.17,45.81");
+  endpoint.searchParams.set("limit", "10");
   endpoint.searchParams.set("q", parsedQuery.data.trim());
 
   const controller = new AbortController();
@@ -64,10 +68,7 @@ export async function handleAddressSearch(
   try {
     const response = await dependencies.fetchImpl(endpoint, {
       method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "LavaJetDev/1.0 (contato@lavajet.ch)",
-      },
+      headers: GEOCODER_HEADERS,
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -86,6 +87,7 @@ export async function handleAddressSearch(
       const address = typeof record.address === "object" && record.address !== null
         ? record.address as Record<string, unknown>
         : {};
+      if (isOutsideServiceRegion(address)) return [];
       const lat = Number(record.lat);
       const lng = Number(record.lon);
       if (
@@ -105,7 +107,9 @@ export async function handleAddressSearch(
       const houseNumber = typeof address.house_number === "string"
         ? address.house_number.trim()
         : "";
-      const street = [road, houseNumber].filter(Boolean).join(" ");
+      // A village or a square has no road: its own name is what people recognise.
+      const name = typeof record.name === "string" && record.name.trim().length >= 4 ? record.name.trim() : "";
+      const street = [road, houseNumber].filter(Boolean).join(" ") || name;
       const city = [
         address.city,
         address.town,
@@ -121,12 +125,18 @@ export async function handleAddressSearch(
       };
       return [{
         id: record.place_id,
-        label: record.display_name.trim(),
+        label: [
+          place.street === place.city ? "" : place.street,
+          [place.postcode, place.city].filter(Boolean).join(" "),
+        ].filter(Boolean).join(", "),
         ...place,
         signature: signPlace(place),
       }];
     });
-    return Response.json({ results: results.slice(0, 5) });
+    // The map often lists one street several times, once per segment.
+    const unique = results.filter((item, index) =>
+      results.findIndex((other) => other.label === item.label) === index);
+    return Response.json({ results: unique.slice(0, 5) });
   } catch {
     console.error("Address geocoder request failed");
     return Response.json({ error: "address_search_unavailable" }, { status: 503 });

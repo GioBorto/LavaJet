@@ -12,6 +12,15 @@ import {
   PricingConfigurationError,
 } from "../../../lib/pricing";
 import { isPlaceSignatureValid } from "../../../lib/place-signature";
+import {
+  findBusyIntervals,
+  getScheduleConfiguration,
+  listAvailableDays,
+  lockSchedule,
+  operatorConfiguration,
+  serviceMinutes,
+  type ScheduleConfiguration,
+} from "../../../lib/schedule";
 import { prisma } from "../../../lib/prisma";
 import { deliverBookingNotification } from "../../../lib/notification-delivery";
 import {
@@ -23,10 +32,14 @@ import {
 const createBookingSchema = z.object({
   customerName: z.string().trim().min(1).max(160),
   customerEmail: z.union([z.string().trim().email().max(254), z.null()]).optional(),
+  // Kept only when the washer writes down a booking taken by phone.
+  customerPhone: z.string().trim().regex(/^\+?[0-9 ()./-]{6,30}$/).optional(),
   packageId: z.string().uuid(),
   vehicleDescription: z.string().trim().max(160).optional().nullable(),
   workflow: z.enum(["MOBILE_WASH", "PICKUP_WASH_RETURN"]).default("MOBILE_WASH"),
-  scheduledAt: z.string().datetime({ offset: true }).optional(),
+  scheduledAt: z.string().datetime({ offset: true }),
+  // The customer's own unconfirmed booking, given up when they go back and choose again.
+  replacesBookingId: z.string().uuid().optional(),
   addressLine: z.string().trim().min(4).max(240),
   selectedPlace: z.object({
     label: z.string().trim().min(4).max(240),
@@ -48,6 +61,8 @@ const createBookingSchema = z.object({
     });
   }
 });
+
+class SlotUnavailableError extends Error {}
 
 function serverEnv(name: string): string | undefined {
   const runtime = globalThis as typeof globalThis & {
@@ -114,6 +129,11 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const byOperator = request.headers.has("authorization");
+  if (byOperator) {
+    const unauthorized = authorizeBookingOperator(request);
+    if (unauthorized) return unauthorized;
+  }
   const clientAddress = getRequestClientAddress(request);
   if (!clientAddress) {
     return Response.json({ error: "client_address_unavailable" }, { status: 400 });
@@ -151,9 +171,14 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "invalid_booking_payload" }, { status: 400 });
   }
 
-  const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
-  if (scheduledAt && scheduledAt <= new Date()) {
-    return Response.json({ error: "booking_time_must_be_future" }, { status: 400 });
+  const scheduledAt = new Date(input.scheduledAt);
+  let schedule: ScheduleConfiguration;
+  try {
+    schedule = getScheduleConfiguration();
+    if (byOperator) schedule = operatorConfiguration(schedule);
+  } catch (error) {
+    console.error("Schedule configuration is invalid:", error instanceof Error ? error.message : "");
+    return Response.json({ error: "availability_unavailable" }, { status: 503 });
   }
 
   const geoConfiguration = getGeoConfiguration();
@@ -177,6 +202,9 @@ export async function POST(request: Request): Promise<Response> {
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "NOT_FOUND") {
         return Response.json({ error: "address_not_found" }, { status: 422 });
+      }
+      if (error instanceof Error && "code" in error && error.code === "OUT_OF_REGION") {
+        return Response.json({ error: "out_of_service_area" }, { status: 422 });
       }
       console.error("Server-side address geocoding failed");
       return Response.json({ error: "address_validation_unavailable" }, { status: 503 });
@@ -206,11 +234,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let quote: ReturnType<typeof calculateServerPrice>;
-  let packageRecord: { id: string; name: string; basePriceCents: number; active: boolean } | null;
+  let packageRecord: {
+    id: string; name: string; basePriceCents: number; durationMin: number; active: boolean;
+  } | null;
   try {
     packageRecord = await prisma.servicePackage.findUnique({
       where: { id: input.packageId },
-      select: { id: true, name: true, basePriceCents: true, active: true },
+      select: { id: true, name: true, basePriceCents: true, durationMin: true, active: true },
     });
     if (!packageRecord || !packageRecord.active) {
       return Response.json({ error: "package_unavailable" }, { status: 422 });
@@ -237,6 +267,34 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const created = await prisma.$transaction(async (transaction) => {
+      await lockSchedule(transaction);
+      if (input.replacesBookingId) {
+        const replaced = await transaction.booking.updateMany({
+          where: { id: input.replacesBookingId, status: BookingStatus.pending, paymentMode: null },
+          data: { status: BookingStatus.cancelled },
+        });
+        if (replaced.count === 1) {
+          await transaction.bookingStatusHistory.create({
+            data: {
+              bookingId: input.replacesBookingId,
+              fromStatus: BookingStatus.pending,
+              toStatus: BookingStatus.cancelled,
+              changedBy: "booking_api",
+              notes: "Replaced by the customer before confirming",
+            },
+          });
+        }
+      }
+      const now = Date.now();
+      const freeDays = listAvailableDays(
+        serviceMinutes(packageRecord.durationMin, input.workflow, schedule),
+        await findBusyIntervals(transaction, schedule, now),
+        schedule,
+        now,
+      );
+      if (!freeDays.some((day) => day.slots.includes(scheduledAt.toISOString()))) {
+        throw new SlotUnavailableError();
+      }
       const customer = input.customerEmail
         ? await transaction.customer.upsert({
             where: { email: input.customerEmail.toLowerCase() },
@@ -246,7 +304,12 @@ export async function POST(request: Request): Promise<Response> {
             },
             update: { name: input.customerName },
           })
-        : await transaction.customer.create({ data: { name: input.customerName } });
+        : await transaction.customer.create({
+            data: {
+              name: input.customerName,
+              ...(byOperator && input.customerPhone ? { phone: input.customerPhone } : {}),
+            },
+          });
       const booking = await transaction.booking.create({
         data: {
           code: `LJ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
@@ -284,7 +347,7 @@ export async function POST(request: Request): Promise<Response> {
           bookingId: booking.id,
           fromStatus: null,
           toStatus: BookingStatus.pending,
-          changedBy: "booking_api",
+          changedBy: byOperator ? "booking_operator" : "booking_api",
           notes: "Booking created",
         },
       });
@@ -310,6 +373,9 @@ export async function POST(request: Request): Promise<Response> {
       },
     }, { status: 201 });
   } catch (error) {
+    if (error instanceof SlotUnavailableError) {
+      return Response.json({ error: "slot_unavailable" }, { status: 409 });
+    }
     console.error("Booking creation failed");
     return Response.json({ error: "booking_creation_failed" }, { status: 500 });
   }
