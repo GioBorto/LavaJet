@@ -1,0 +1,14 @@
+/* Version 1's stylesheet sits in the base layer, so Tailwind utilities can adjust it.
+   Tailwind's own reset (preflight) is left out on purpose: it would change the design. */
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./lavajet.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --font-sans: Barlow, "Helvetica Neue", Arial, sans-serif;
+  --color-ink: var(--ink);
+  --color-lake: var(--lake);
+  --color-sponge: var(--sponge);
+  --color-on-water: var(--on-water);
+}
